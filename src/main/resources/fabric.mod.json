@@ -1,1 +1,21 @@
-
+{
+  "schemaVersion": 1,
+  "id": "borya_nether",
+  "version": "${version}",
+  "name": "Borya Nether Addon",
+  "description": "Addon for the Borya mod: Borya follows you through the Nether portal.",
+  "authors": ["Claude"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["net.addon.boryanether.BoryaNether"]
+  },
+  "mixins": ["borya_nether.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.15.11",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "mcfriend": "*"
+  }
+}
