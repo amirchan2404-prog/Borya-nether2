@@ -11,12 +11,22 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
+import org.spongepowered.asm.mixin.injection.Desc;
 @Pseudo
 @Mixin(targets = "net.donila.friend.task.\u0414\u0440\u0443\u0433\u043e\u0439\u041c\u0438\u0440", remap = false)
 public class OtherWorldMixin {
 
-    @Inject(method = "\u0432\u0435\u0440\u0445\u043d\u0438\u0439", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    @Inject(
+    target = @Desc(
+        value = "\u0432\u0435\u0440\u0445\u043d\u0438\u0439",
+        args = {World.class},
+        ret = boolean.class
+    ),
+    at = @At("HEAD"),
+    cancellable = true,
+    require = 0,
+    remap = false
+)
     private static void boryaNether$allowNether(World world, CallbackInfoReturnable<Boolean> cir) {
         if (world != null && world.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER)) {
             cir.setReturnValue(true);
