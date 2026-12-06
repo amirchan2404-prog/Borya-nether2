@@ -4,7 +4,7 @@
   "version": "1.0.8",
   "name": "Borya Nether Addon",
   "description": "Аддон к моду «Боря»: Боря идёт с тобой через портал в Незер и обратно. Не содержит кода оригинала.",
-  "authors": ["Claude (по просьбе игрока)"],
+  "authors": ["Nepradedasugma (ya russkiy)"],
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
