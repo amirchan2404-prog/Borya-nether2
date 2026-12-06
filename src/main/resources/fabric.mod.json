@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Borya Nether Addon",
   "description": "Addon for the Borya mod: Borya follows you through the Nether portal.",
-  "authors": ["Claude"],
+  "authors": ["Nepradedasugma(Amir, ya russkiy)"],
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
