@@ -4,19 +4,23 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PiglinBruteEntity;
 import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -24,22 +28,29 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Box;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.TeleportTarget;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.dimension.DimensionTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,16 +63,26 @@ public class BoryaNether implements ModInitializer {
     public static final Set<UUID> TAKEN = ConcurrentHashMap.newKeySet();
 
     private record Last(RegistryKey<World> world, Vec3d pos) {}
-
-    private record Delayed(int at, UUID player, String[] pool) {}
+    private record Delayed(int at, UUID player, String[] pool, int arg) {}
+    private record LavaState(int lastWarn, Vec3d pos) {}
 
     private static final Map<UUID, Last> LAST = new ConcurrentHashMap<>();
+    private static final Map<UUID, Vec3d> PREV = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> NEXT_IDLE = new ConcurrentHashMap<>();
     private static final Map<String, Integer> NEXT = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_SPOKE = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> FAR_COUNT = new ConcurrentHashMap<>();
     private static final Map<UUID, Float> HEALTH = new ConcurrentHashMap<>();
+    private static final Map<UUID, RegistryKey<Biome>> BIOME = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> FEAR_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> PANIC_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, LavaState> LAVA = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> NAV_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> GREED = new ConcurrentHashMap<>();
     private static final List<Delayed> DELAYED = new ArrayList<>();
+
+    private static final Properties STORE = new Properties();
+    private static Path storePath;
 
     private static final double RADIUS = 24.0;
     private static final double FAR = 48.0;
@@ -72,24 +93,27 @@ public class BoryaNether implements ModInitializer {
     private static boolean warned = false;
     private static final String SAY = "\u0441\u043a\u0430\u0437\u0430\u0442\u044c";
 
-    private static final String[] ENTER = {
-        "Ого, а тут жарковато!",
-        "Фу, чем тут пахнет? Серой, что ли?",
-        "Так вот он какой, ад... Держусь рядом с тобой.",
-        "Не отходи далеко, я тут ничего не знаю.",
-        "Тут же всё из мяса и камня! Мне не нравится.",
-        "Красное небо... или это потолок? Не пойму.",
-        "Если что, это была твоя идея.",
-        "Мамочки, лава повсюду. Идём аккуратно."
-    };
+    // ---------- Реплики ----------
 
+    private static final String[] FIRST_VISIT = {
+        "Ну всё, мы в Незере. Я тут впервые, держусь за тобой!"
+    };
+    private static final String[] REPEAT_VISIT = {
+        "Опять в Незер? Это уже {n}-й раз, ты не устал?",
+        "{n}-й заход сюда. Я начинаю привыкать... нет, не начинаю.",
+        "Снова жара! Уже {n} раз, а я всё не привык.",
+        "Ну что, в {n}-й раз нам повезёт больше?"
+    };
     private static final String[] DIZZY = {
         "Ой, голова закружилась после портала...",
         "Меня как будто выжали и надули обратно.",
         "Всё плывёт. Дай секунду.",
         "Портал так щекочет, брр!"
     };
-
+    private static final String[] RETURN_FIRST = {
+        "Мы вернулись из ада живыми! Я тобой горжусь!",
+        "Первый раз в Незере, и вернулись целые. Вот это да!"
+    };
     private static final String[] RETURN = {
         "Фух, наконец-то нормальный воздух!",
         "Дом, милый дом. Ну, почти.",
@@ -98,9 +122,8 @@ public class BoryaNether implements ModInitializer {
         "Больше никаких порталов в ближайший час, ладно?",
         "Живы! Это уже победа."
     };
-
     private static final String[] IDLE = {
-        "Смотри под ноги, тут лава на каждом шагу.",
+        "Смотри под ноги, тут всё жжётся.",
         "Мне кажется, тут слишком тихо. Это плохо.",
         "Чего мы тут ищем, кстати?",
         "У меня уже ботинки нагрелись.",
@@ -109,96 +132,139 @@ public class BoryaNether implements ModInitializer {
         "Если услышишь взрыв, не оглядывайся, просто беги.",
         "Красивый тут свет, но настроение жуткое.",
         "Ты уверен, что мы правильно идём? Тут всё одинаковое.",
-        "Хочу домой, но с тобой не страшно.",
-        "Это точно не кухня? Всё кипит.",
-        "Только не стой у края, я за тебя волнуюсь."
+        "Хочу домой, но с тобой не страшно."
     };
 
-    private static final String[] WASTES = {
-        "Сплошные скалы и лава. Как в плохом сне.",
-        "Тут даже эхо какое-то горячее.",
-        "Надо держаться вместе, тут легко заблудиться."
+    private static final String[] FEAR_GHAST = {
+        "Гаст! Прячься за меня... то есть, я за тебя!",
+        "Слышишь, кто-то плачет вдалеке... Это же гаст?",
+        "Он стреляет огнём! Я не хочу туда смотреть!",
+        "Огненный шар! Не стой на месте!"
     };
+    private static final String[] FEAR_BLAZE = {
+        "Ифрит! Они горят и стреляют, давай подальше!",
+        "Мамочки, горящая палка в воздухе!",
+        "Ифриты стреляют по три раза. Прячемся!"
+    };
+    private static final String[] CALM_FEAR = {
+        "Фух, вроде ушёл. Можно выдохнуть.",
+        "Опасность прошла. Моё сердце ещё стучит...",
+        "Ладно, всё тихо. Только давай без героизма."
+    };
+
+    private static final String[] GREED_ITEM = {
+        "О, золото! Давай подберём, не пропадать же добру!",
+        "Золото лежит! Я мигом.",
+        "Блестит! Это точно золото, я такое чую.",
+        "Не оставлять же его пиглинам!"
+    };
+    private static final String[] GREED_ORE = {
+        "Золотая руда! Смотри, блестит!",
+        "Ого, золото в стене! Копнём?",
+        "Мне кажется, тут золото. Я прав?",
+        "Золото! Пиглины за него что угодно отдадут."
+    };
+
     private static final String[] CRIMSON = {
-        "Красный лес! Грибы размером с дом.",
+        "Багровый лес! Грибы размером с дом.",
         "Не нравятся мне эти огромные грибы.",
         "Тут воняет, но красиво, не отрицаю."
     };
     private static final String[] WARPED = {
-        "Синий лес! Тут как-то спокойнее.",
+        "Искажённый лес! Тут как-то спокойнее.",
         "Смотри, светящиеся грибы. Почти уютно.",
-        "Тут не так страшно, как в красном."
-    };
-    private static final String[] SOUL = {
-        "Долина душ... Мне кажется, кто-то шепчет.",
-        "Синий огонь и песок под ногами. Жутковато.",
-        "Тут слишком тихо, и пахнет грустью."
+        "Синий лес не такой страшный, как красный."
     };
     private static final String[] BASALT = {
         "Базальтовые дельты. Пепел так и сыплется.",
         "Тут всё серое и колючее. Не люблю.",
         "Кашляю от пепла. Скорее бы отсюда."
     };
-    private static final String[] FORTRESS = {
-        "Это же крепость! Тут могут водиться иссушители.",
+    private static final String[] SOUL = {
+        "Долина песка душ... Мне кажется, кто-то шепчет.",
+        "Синий огонь и песок под ногами. Жутковато.",
+        "Тут слишком тихо, и пахнет грустью."
+    };
+
+    private static final String[] LAVA_WARN = {
+        "Лава рядом! Не шагай вперёд.",
+        "Осторожно, там лава!",
+        "Одна ошибка, и всё. Смотри под ноги.",
+        "Не подходи к лаве, пожалуйста!"
+    };
+    private static final String[] LAVA_REPEAT = {
+        "Ты всё ещё у лавы! Отойди, я волнуюсь.",
+        "Давай отойдём от лавы подальше, ладно?",
+        "Лава никуда не делась, будь осторожен."
+    };
+    private static final String[] LAVA_BORYA = {
+        "Ой, лава у моих ног! Я отойду.",
+        "Мне тут жарко, там лава. Отхожу!",
+        "Я у самой лавы... Мамочки."
+    };
+    private static final String[] LAVA_CALM = {
+        "Фух, отошёл от лавы. Так спокойнее.",
+        "Подальше от лавы мне лучше.",
+        "Молодец, что отошёл. Не рискуй так."
+    };
+
+    private static final String[] PIGLIN_NEAR = {
+        "Свинки в золоте. Не трогай их, ладно?",
+        "Они на нас смотрят. Золота у тебя нет?",
+        "Не люблю пиглинов. Они жадные и шумные."
+    };
+    private static final String[] BRUTE_NEAR = {
+        "Это брут! Он с топором, держись подальше!",
+        "Пиглин-брут! Такого лучше не злить.",
+        "Он огромный и злой. Идём в другую сторону."
+    };
+    private static final String[] PANIC = {
+        "Они на тебя напали! Бежим!",
+        "Спасайся! Они нас убьют!",
+        "Помогите! Нас окружают свинки!",
+        "Не стой, беги!"
+    };
+    private static final String[] PIGLIN_CALM = {
+        "Фух, отстали. Какие же они злые.",
+        "Всё, они потеряли нас. Можно выдохнуть.",
+        "Больше к ним ни ногой, ладно?"
+    };
+
+    private static final String[] ACH_BASTION = {
+        "Бастион! Тут живут пиглины, и они жадные.",
+        "Чёрный камень и золото. Не нравится мне здесь.",
+        "Первый раз в бастионе! Только тихо."
+    };
+    private static final String[] ACH_FORTRESS = {
+        "Крепость Незера! Тут могут водиться иссушители.",
         "Кирпичи вокруг... Говорят, тут есть сундуки.",
         "Осторожно, в таких местах всегда кто-то прячется."
     };
-    private static final String[] BASTION = {
-        "Бастион! Тут живут пиглины, и они жадные.",
-        "Чёрный камень и золото. Не нравится мне здесь.",
-        "Может, заглянем в сундуки? Только тихо."
+    private static final String[] ACH_DEBRIS = {
+        "Что-то странное рядом... Чую древние обломки!",
+        "Тут где-то спрятано что-то очень редкое.",
+        "У меня предчувствие. Это древние обломки?"
     };
 
-    private static final String[] GHAST = {
-        "Это гаст?! Прячься за что-нибудь!",
-        "Слышишь, кто-то вздыхает вдалеке... Это же гаст?",
-        "Он плачет и стреляет. Давай обойдём.",
-        "Огненный шар! Не стой на месте!"
-    };
-    private static final String[] PIGLIN = {
-        "Свинки в золоте. Не трогай их, ладно?",
-        "Они на нас смотрят. Золота у тебя нет?",
-        "Если они разозлятся, всей толпой набегут."
-    };
-    private static final String[] BLAZE = {
-        "Это же ифрит! Огненный шар в голову не хочу.",
-        "Горящие палки в воздухе. Держи дистанцию.",
-        "Берегись, они стреляют сразу тремя."
-    };
-    private static final String[] LAVA = {
-        "Лава рядом! Не шагай вперёд.",
-        "Осторожно, тут жжётся!",
-        "Одна ошибка, и всё. Смотри под ноги.",
-        "Не люблю лаву. Давай отойдём."
-    };
     private static final String[] PLAYER_FIRE = {
         "Ты горишь! Беги к воде или отойди от огня!",
         "Горишь! Прыгай куда-нибудь, где не пылает!",
-        "Тушись, быстрее! Я рядом.",
-        "Ой, у тебя дым идёт!"
+        "Тушись, быстрее! Я рядом."
     };
     private static final String[] PLAYER_LOW = {
         "У тебя мало здоровья! Давай передохнём.",
         "Тебе плохо? Поешь что-нибудь, пожалуйста.",
-        "Не рискуй, ты еле стоишь.",
-        "Я за тебя переживаю. Отдышись."
+        "Не рискуй, ты еле стоишь."
     };
     private static final String[] BORYA_HURT = {
         "Ай! Больно же!",
         "Меня задело! Осторожнее!",
-        "Ой-ой, зацепило!",
-        "Кто-то на меня напал!"
+        "Ой-ой, зацепило!"
     };
     private static final String[] BORYA_LOW = {
         "Мне совсем плохо... Давай уйдём.",
         "Я ранен. Не бросай меня тут.",
         "Что-то я слабею. Хочу домой."
-    };
-    private static final String[] DEBRIS = {
-        "Что-то странное рядом... Чую древние обломки!",
-        "Тут где-то спрятано что-то редкое.",
-        "У меня предчувствие. Посмотри вокруг."
     };
     private static final String[] RECALL = {
         "Фух, нашёл тебя! Я уж думал, потерялся.",
@@ -207,12 +273,19 @@ public class BoryaNether implements ModInitializer {
         "Вот ты где! Я тебя искал."
     };
 
+    // ---------- Запуск ----------
+
     @Override
     public void onInitialize() {
+        ServerLifecycleEvents.SERVER_STARTED.register(BoryaNether::load);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
+
         Identifier early = Identifier.of(ID, "early");
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.addPhaseOrdering(early, Event.DEFAULT_PHASE);
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(early,
-                (player, origin, destination) -> bring(player, origin, destination));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(early, (player, origin, destination) -> {
+            countVisit(player, origin, destination);
+            bring(player, origin, destination);
+        });
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             Last last = LAST.get(newPlayer.getUuid());
@@ -247,6 +320,58 @@ public class BoryaNether implements ModInitializer {
         });
     }
 
+    // ---------- Сохранение (визиты и достижения) ----------
+
+    private static void load(MinecraftServer server) {
+        try {
+            storePath = server.getSavePath(WorldSavePath.ROOT).resolve("borya_nether.properties");
+            STORE.clear();
+            if (Files.exists(storePath)) {
+                try (InputStream in = Files.newInputStream(storePath)) {
+                    STORE.load(in);
+                }
+            }
+        } catch (Throwable ex) {
+            LOG.warn("Could not load Borya Nether data", ex);
+        }
+    }
+
+    private static void save() {
+        if (storePath == null) return;
+        try (OutputStream out = Files.newOutputStream(storePath)) {
+            STORE.store(out, "Borya Nether data");
+        } catch (Throwable ex) {
+            LOG.warn("Could not save Borya Nether data", ex);
+        }
+    }
+
+    private static int visits(UUID id) {
+        try {
+            return Integer.parseInt(STORE.getProperty(id + ".visits", "0"));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static boolean has(UUID id, String ach) {
+        return "1".equals(STORE.getProperty(id + ".ach." + ach));
+    }
+
+    private static void give(UUID id, String ach) {
+        STORE.setProperty(id + ".ach." + ach, "1");
+        save();
+    }
+
+    private static void countVisit(ServerPlayerEntity player, ServerWorld origin, ServerWorld dest) {
+        if (origin == null || dest == null) return;
+        if (isNether(dest) && !isNether(origin)) {
+            STORE.setProperty(player.getUuid() + ".visits", String.valueOf(visits(player.getUuid()) + 1));
+            save();
+        }
+    }
+
+    // ---------- Общие помощники ----------
+
     private static boolean isNether(World w) {
         return w.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER);
     }
@@ -275,20 +400,35 @@ public class BoryaNether implements ModInitializer {
     }
 
     private static boolean blockNear(ServerWorld w, BlockPos c, int rx, int ry, int rz, Block... blocks) {
+        return findBlock(w, c, rx, ry, rz, blocks) != null;
+    }
+
+    private static BlockPos findBlock(ServerWorld w, BlockPos c, int rx, int ry, int rz, Block... blocks) {
         BlockPos.Mutable m = new BlockPos.Mutable();
+        BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
         for (int x = -rx; x <= rx; x++) {
             for (int y = -ry; y <= ry; y++) {
                 for (int z = -rz; z <= rz; z++) {
                     m.set(c.getX() + x, c.getY() + y, c.getZ() + z);
                     BlockState s = w.getBlockState(m);
                     for (Block b : blocks) {
-                        if (s.isOf(b)) return true;
+                        if (s.isOf(b)) {
+                            double d = m.getSquaredDistance(c);
+                            if (d < bestD) {
+                                bestD = d;
+                                best = m.toImmutable();
+                            }
+                            break;
+                        }
                     }
                 }
             }
         }
-        return false;
+        return best;
     }
+
+    // ---------- Безопасность ----------
 
     private static boolean standable(ServerWorld w, BlockPos p) {
         BlockState feet = w.getBlockState(p);
@@ -347,6 +487,22 @@ public class BoryaNether implements ModInitializer {
         return moved;
     }
 
+    /** Короткая команда идти в точку. Не чаще раза в lock тиков, чтобы не мешать обычному следованию. */
+    private static boolean walkTo(Entity b, Vec3d target, double speed, int t, int lock) {
+        if (!(b instanceof MobEntity mob)) return false;
+        Integer until = NAV_UNTIL.get(b.getUuid());
+        if (until != null && t < until) return false;
+        NAV_UNTIL.put(b.getUuid(), t + lock);
+        return mob.getNavigation().startMovingTo(target.x, target.y, target.z, speed);
+    }
+
+    /** Убегать значит прятаться за игрока: от угрозы, но не терять игрока. */
+    private static void flee(ServerWorld w, Entity b, ServerPlayerEntity p, Entity threat, int t) {
+        Vec3d pp = p.getPos();
+        Vec3d away = pp.subtract(threat.getPos()).multiply(1, 0, 1).normalize().multiply(3);
+        walkTo(b, safeSpot(w, pp.add(away)), 1.3, t, 40);
+    }
+
     private static void safety(MinecraftServer server, int t) {
         final EntityType<?> type = boryaType();
         if (type == null) return;
@@ -398,6 +554,8 @@ public class BoryaNether implements ModInitializer {
         }
     }
 
+    // ---------- Перенос через портал ----------
+
     private static void bring(ServerPlayerEntity player, ServerWorld origin, ServerWorld dest) {
         try {
             if (origin == null || dest == null || origin == dest) return;
@@ -418,17 +576,28 @@ public class BoryaNether implements ModInitializer {
                     LOG.info("Borya follows: {} -> {}", origin.getRegistryKey().getValue(), dest.getRegistryKey().getValue());
                 }
             }
-            if (anyMoved) {
-                int now = dest.getServer().getTicks();
-                DELAYED.add(new Delayed(now + 20, player.getUuid(), isNether(dest) ? ENTER : RETURN));
-                if (isNether(dest) && ThreadLocalRandom.current().nextBoolean()) {
-                    DELAYED.add(new Delayed(now + 120, player.getUuid(), DIZZY));
+            if (!anyMoved) return;
+
+            UUID id = player.getUuid();
+            int now = dest.getServer().getTicks();
+            LAST_SPOKE.put(id, now + 20);
+            if (isNether(dest)) {
+                int n = visits(id);
+                DELAYED.add(new Delayed(now + 20, id, n <= 1 ? FIRST_VISIT : REPEAT_VISIT, n));
+                if (ThreadLocalRandom.current().nextBoolean()) {
+                    DELAYED.add(new Delayed(now + 120, id, DIZZY, 0));
                 }
+            } else {
+                boolean first = !has(id, "return");
+                if (first) give(id, "return");
+                DELAYED.add(new Delayed(now + 20, id, first ? RETURN_FIRST : RETURN, 0));
             }
         } catch (Throwable t) {
             LOG.warn("Could not bring Borya along", t);
         }
     }
+
+    // ---------- Речь ----------
 
     private static void runDelayed(MinecraftServer server, int t) {
         Iterator<Delayed> it = DELAYED.iterator();
@@ -440,12 +609,16 @@ public class BoryaNether implements ModInitializer {
             if (p == null) continue;
             List<Entity> bs = findBoryas(p.getServerWorld(), p.getPos(), 16);
             if (bs.isEmpty()) continue;
-            say(bs.get(0), p, d.pool(), t);
+            String line = d.pool()[ThreadLocalRandom.current().nextInt(d.pool().length)];
+            sayText(bs.get(0), p, line.replace("{n}", String.valueOf(d.arg())), t);
         }
     }
 
     private static void say(Entity borya, ServerPlayerEntity p, String[] pool, int t) {
-        String line = pool[ThreadLocalRandom.current().nextInt(pool.length)];
+        sayText(borya, p, pool[ThreadLocalRandom.current().nextInt(pool.length)], t);
+    }
+
+    private static void sayText(Entity borya, ServerPlayerEntity p, String line, int t) {
         LAST_SPOKE.put(p.getUuid(), t);
         if (!bubble(borya, line)) {
             p.sendMessage(Text.literal("<Боря> " + line), false);
@@ -477,104 +650,74 @@ public class BoryaNether implements ModInitializer {
         }
     }
 
-    private static boolean ready(UUID pid, String cat, int t, int cooldown) {
+    /**
+     * Единая точка для всех реплик: общая пауза между репликами (8 сек, для опасности 3 сек)
+     * и своя пауза для каждой категории. Так функции не спамят и не перебивают друг друга.
+     */
+    private static boolean speak(Entity b, ServerPlayerEntity p, String cat, int cooldown,
+                                 String[] pool, int prio, int t) {
+        UUID pid = p.getUuid();
         Integer g = LAST_SPOKE.get(pid);
-        if (g != null && t - g < 160) return false;
+        int gap = prio >= 4 ? 60 : 160;
+        if (g != null && t - g < gap) return false;
         String key = pid + ":" + cat;
         Integer n = NEXT.get(key);
         if (n != null && t < n) return false;
         NEXT.put(key, t + cooldown);
+        say(b, p, pool, t);
         return true;
-    }
-
-    private static boolean canSpeak(UUID pid, int t) {
-        Integer g = LAST_SPOKE.get(pid);
-        return g == null || t - g >= 160;
     }
 
     private static int randomDelay() {
         return 2400 + ThreadLocalRandom.current().nextInt(2400);
     }
 
-    private static String[] idlePool(ServerWorld w, ServerPlayerEntity p) {
-        BlockPos pos = p.getBlockPos();
-        if (blockNear(w, pos, 3, 2, 3, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE)) return BASTION;
-        if (blockNear(w, pos, 3, 2, 3, Blocks.NETHER_BRICKS, Blocks.NETHER_BRICK_FENCE)) return FORTRESS;
-        var biome = w.getBiome(pos);
-        String[] bp = null;
-        if (biome.matchesKey(BiomeKeys.CRIMSON_FOREST)) bp = CRIMSON;
-        else if (biome.matchesKey(BiomeKeys.WARPED_FOREST)) bp = WARPED;
-        else if (biome.matchesKey(BiomeKeys.SOUL_SAND_VALLEY)) bp = SOUL;
-        else if (biome.matchesKey(BiomeKeys.BASALT_DELTAS)) bp = BASALT;
-        else if (biome.matchesKey(BiomeKeys.NETHER_WASTES)) bp = WASTES;
-        if (bp != null && ThreadLocalRandom.current().nextInt(100) < 65) return bp;
-        return IDLE;
+    private static void forget(UUID pid) {
+        NEXT_IDLE.remove(pid);
+        BIOME.remove(pid);
+        LAVA.remove(pid);
+        PANIC_UNTIL.remove(pid);
+        PREV.remove(pid);
     }
+
+    // ---------- Реакции в Незере (раз в полсекунды) ----------
 
     private static void reactions(ServerPlayerEntity p, int t) {
         ServerWorld w = p.getServerWorld();
         UUID pid = p.getUuid();
         if (!isNether(w)) {
-            NEXT_IDLE.remove(pid);
+            forget(pid);
             return;
         }
-        List<Entity> bs = findBoryas(w, p.getPos(), RADIUS);
+        Vec3d pos = p.getPos();
+        Vec3d prev = PREV.put(pid, pos);
+        double moved = prev == null ? 0 : prev.distanceTo(pos);
+
+        List<Entity> bs = findBoryas(w, pos, RADIUS);
         if (bs.isEmpty()) return;
         Entity b = bs.get(0);
 
         if (b instanceof LivingEntity le) {
             float hp = le.getHealth();
-            Float prev = HEALTH.put(b.getUuid(), hp);
-            if (prev != null && hp < prev - 0.5f) {
-                if (ready(pid, "hurt", t, 400)) {
-                    say(b, p, BORYA_HURT, t);
-                    return;
-                }
-            } else if (hp < le.getMaxHealth() * 0.35f && ready(pid, "lowhp", t, 900)) {
-                say(b, p, BORYA_LOW, t);
+            Float old = HEALTH.put(b.getUuid(), hp);
+            if (old != null && hp < old - 0.5f) {
+                if (speak(b, p, "hurt", 400, BORYA_HURT, 4, t)) return;
+            } else if (hp < le.getMaxHealth() * 0.35f
+                    && speak(b, p, "lowhp", 900, BORYA_LOW, 4, t)) {
                 return;
             }
         }
 
-        if (p.isOnFire() && ready(pid, "pfire", t, 600)) {
-            say(b, p, PLAYER_FIRE, t);
-            return;
-        }
-        if (p.getHealth() <= 6.0f && ready(pid, "plow", t, 900)) {
-            say(b, p, PLAYER_LOW, t);
-            return;
-        }
+        if (piglins(w, b, p, t)) return;
+        if (fear(w, b, p, t)) return;
+        if (lava(w, b, p, t)) return;
 
-        if (t % 20 == 0) {
-            Vec3d pos = p.getPos();
-            if (!w.getEntitiesByClass(GhastEntity.class, Box.of(pos, 80, 80, 80), g -> true).isEmpty()
-                    && ready(pid, "ghast", t, 1800)) {
-                say(b, p, GHAST, t);
-                return;
-            }
-            Box pigBox = Box.of(pos, 28, 28, 28);
-            if ((!w.getEntitiesByClass(PiglinEntity.class, pigBox, g -> true).isEmpty()
-                    || !w.getEntitiesByClass(PiglinBruteEntity.class, pigBox, g -> true).isEmpty())
-                    && ready(pid, "piglin", t, 2400)) {
-                say(b, p, PIGLIN, t);
-                return;
-            }
-            if (!w.getEntitiesByClass(BlazeEntity.class, Box.of(pos, 48, 48, 48), g -> true).isEmpty()
-                    && ready(pid, "blaze", t, 2400)) {
-                say(b, p, BLAZE, t);
-                return;
-            }
-            if (blockNear(w, p.getBlockPos(), 2, 1, 2, Blocks.LAVA) && ready(pid, "lava", t, 1200)) {
-                say(b, p, LAVA, t);
-                return;
-            }
-        }
+        if (p.isOnFire() && speak(b, p, "pfire", 600, PLAYER_FIRE, 4, t)) return;
+        if (p.getHealth() <= 6.0f && speak(b, p, "plow", 900, PLAYER_LOW, 4, t)) return;
 
-        if (t % 100 == 0 && blockNear(w, p.getBlockPos(), 6, 6, 6, Blocks.ANCIENT_DEBRIS)
-                && ready(pid, "debris", t, 3600)) {
-            say(b, p, DEBRIS, t);
-            return;
-        }
+        if (biome(w, b, p, t)) return;
+        if (achievements(w, b, p, t)) return;
+        if (greed(w, b, p, t, moved)) return;
 
         Integer next = NEXT_IDLE.get(pid);
         if (next == null) {
@@ -583,9 +726,210 @@ public class BoryaNether implements ModInitializer {
         }
         if (t >= next) {
             NEXT_IDLE.put(pid, t + randomDelay());
-            if (canSpeak(pid, t)) {
-                say(b, p, idlePool(w, p), t);
-            }
+            speak(b, p, "idle", 0, IDLE, 1, t);
         }
     }
+
+    // 6. Неприязнь к пиглинам (возвращает true, пока пиглины рядом или идёт паника)
+    private static boolean piglins(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        UUID pid = p.getUuid();
+        Box box = Box.of(b.getPos(), 32, 32, 32);
+        List<PiglinEntity> pigs = w.getEntitiesByClass(PiglinEntity.class, box,
+                x -> x.isAlive() && x.squaredDistanceTo(b) < 256.0);
+        List<PiglinBruteEntity> brutes = w.getEntitiesByClass(PiglinBruteEntity.class, box,
+                x -> x.isAlive() && x.squaredDistanceTo(b) < 256.0);
+
+        Entity attacker = null;
+        for (PiglinEntity x : pigs) {
+            if (x.getTarget() == p) attacker = x;
         }
+        for (PiglinBruteEntity x : brutes) {
+            if (x.getTarget() == p) attacker = x;
+        }
+
+        if (attacker != null) {
+            PANIC_UNTIL.put(pid, t + 100);
+            speak(b, p, "panic", 300, PANIC, 5, t);
+            flee(w, b, p, attacker, t);
+            return true;
+        }
+
+        Integer until = PANIC_UNTIL.get(pid);
+        if (until != null) {
+            if (t < until) return true;
+            PANIC_UNTIL.remove(pid);
+            speak(b, p, "pcalm", 600, PIGLIN_CALM, 2, t);
+        }
+
+        if (!brutes.isEmpty()) {
+            speak(b, p, "brute", 1800, BRUTE_NEAR, 3, t);
+            return true;
+        }
+        if (!pigs.isEmpty()) {
+            speak(b, p, "piglin", 1800, PIGLIN_NEAR, 3, t);
+            return true;
+        }
+        return false;
+    }
+
+    // 1. Страх Бори (гасты и ифриты)
+    private static boolean fear(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        Box box = Box.of(b.getPos(), 64, 64, 64);
+        List<Entity> all = new ArrayList<>();
+        all.addAll(w.getEntitiesByClass(GhastEntity.class, box, x -> x.isAlive()));
+        all.addAll(w.getEntitiesByClass(BlazeEntity.class, box, x -> x.isAlive()));
+
+        Entity danger = null;
+        double bestD = Double.MAX_VALUE;
+        for (Entity m : all) {
+            double lim = m instanceof GhastEntity ? 32.0 : 24.0;
+            double d = m.squaredDistanceTo(b);
+            if (d > lim * lim || d >= bestD) continue;
+            if (b instanceof LivingEntity le && !le.canSee(m)) continue;
+            bestD = d;
+            danger = m;
+        }
+
+        UUID bid = b.getUuid();
+        if (danger != null) {
+            FEAR_UNTIL.put(bid, t + 100);
+            speak(b, p, "fear", 600, danger instanceof GhastEntity ? FEAR_GHAST : FEAR_BLAZE, 4, t);
+            flee(w, b, p, danger, t);
+            return true;
+        }
+        Integer until = FEAR_UNTIL.get(bid);
+        if (until != null) {
+            if (t < until) return true;
+            FEAR_UNTIL.remove(bid);
+            speak(b, p, "fearcalm", 1200, CALM_FEAR, 2, t);
+        }
+        return false;
+    }
+
+    // 5. Лава
+    private static boolean lava(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        UUID pid = p.getUuid();
+        boolean playerNear = blockNear(w, p.getBlockPos(), 3, 2, 3, Blocks.LAVA);
+        boolean boryaNear = blockNear(w, b.getBlockPos(), 2, 1, 2, Blocks.LAVA);
+        LavaState st = LAVA.get(pid);
+
+        if (!playerNear && !boryaNear) {
+            if (st != null) {
+                LAVA.remove(pid);
+                speak(b, p, "lavacalm", 1800, LAVA_CALM, 2, t);
+            }
+            return false;
+        }
+
+        if (boryaNear) {
+            speak(b, p, "lavab", 1200, LAVA_BORYA, 4, t);
+            walkTo(b, safeSpot(w, p.getPos()), 1.2, t, 60);
+        }
+        if (playerNear) {
+            Vec3d pp = p.getPos();
+            if (st == null) {
+                if (speak(b, p, "lavap", 600, LAVA_WARN, 4, t)) {
+                    LAVA.put(pid, new LavaState(t, pp));
+                }
+            } else if (t - st.lastWarn() >= 900 && pp.distanceTo(st.pos()) >= 2.5) {
+                if (speak(b, p, "lavar", 900, LAVA_REPEAT, 4, t)) {
+                    LAVA.put(pid, new LavaState(t, pp));
+                }
+            }
+        }
+        return true;
+    }
+
+    // 3. Реакция на биомы (только при входе в новый биом)
+    private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        var keyOpt = w.getBiome(p.getBlockPos()).getKey();
+        if (keyOpt.isEmpty()) return false;
+        RegistryKey<Biome> key = keyOpt.get();
+        RegistryKey<Biome> old = BIOME.put(p.getUuid(), key);
+        if (key.equals(old)) return false;
+
+        String[] pool = null;
+        if (key.equals(BiomeKeys.CRIMSON_FOREST)) pool = CRIMSON;
+        else if (key.equals(BiomeKeys.WARPED_FOREST)) pool = WARPED;
+        else if (key.equals(BiomeKeys.BASALT_DELTAS)) pool = BASALT;
+        else if (key.equals(BiomeKeys.SOUL_SAND_VALLEY)) pool = SOUL;
+        if (pool == null) return false;
+        return speak(b, p, "biome:" + key.getValue(), 3600, pool, 2, t);
+    }
+
+    // 7. Достижения (каждое один раз, хранятся в мире)
+    private static boolean achievements(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        if (t % 20 != 0) return false;
+        UUID id = p.getUuid();
+        BlockPos pos = p.getBlockPos();
+
+        if (!has(id, "bastion")
+                && blockNear(w, pos, 3, 2, 3, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE)) {
+            if (speak(b, p, "ach_bastion", 0, ACH_BASTION, 3, t)) give(id, "bastion");
+            return true;
+        }
+        if (!has(id, "fortress")
+                && blockNear(w, pos, 3, 2, 3, Blocks.NETHER_BRICKS, Blocks.NETHER_BRICK_FENCE)) {
+            if (speak(b, p, "ach_fortress", 0, ACH_FORTRESS, 3, t)) give(id, "fortress");
+            return true;
+        }
+        if (t % 100 == 0 && !has(id, "debris")
+                && blockNear(w, pos, 6, 6, 6, Blocks.ANCIENT_DEBRIS)) {
+            if (speak(b, p, "ach_debris", 0, ACH_DEBRIS, 3, t)) give(id, "debris");
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isGold(ItemStack s) {
+        return Registries.ITEM.getId(s.getItem()).getPath().contains("gold");
+    }
+
+    // 2. Жадность Бори
+    private static boolean greed(ServerWorld w, Entity b, ServerPlayerEntity p, int t, double moved) {
+        if (t % 40 != 0) return false;
+        if (moved > 3.0) return false;
+        if (b.distanceTo(p) > 12.0f) return false;
+        if (GREED.size() > 300) GREED.clear();
+
+        ItemEntity bestItem = null;
+        double bestD = Double.MAX_VALUE;
+        for (ItemEntity i : w.getEntitiesByClass(ItemEntity.class, Box.of(b.getPos(), 16, 16, 16),
+                x -> x.isAlive() && isGold(x.getStack()))) {
+            String key = "i:" + i.getUuid();
+            if (GREED.getOrDefault(key, 0) >= 2) continue;
+            if (i.squaredDistanceTo(p) > 144.0) continue;
+            double d = i.squaredDistanceTo(b);
+            if (d < bestD) {
+                bestD = d;
+                bestItem = i;
+            }
+        }
+        if (bestItem != null) {
+            String key = "i:" + bestItem.getUuid();
+            int tries = GREED.getOrDefault(key, 0);
+            GREED.put(key, bestD < 4.0 ? 99 : tries + 1);
+            if (tries == 0) speak(b, p, "greed", 1200, GREED_ITEM, 2, t);
+            walkTo(b, bestItem.getPos(), 1.0, t, 30);
+            return true;
+        }
+
+        BlockPos ore = findBlock(w, b.getBlockPos(), 6, 3, 6,
+                Blocks.NETHER_GOLD_ORE, Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE,
+                Blocks.GILDED_BLACKSTONE, Blocks.GOLD_BLOCK);
+        if (ore != null) {
+            String key = "o:" + ore.asLong();
+            int tries = GREED.getOrDefault(key, 0);
+            Vec3d center = Vec3d.ofCenter(ore);
+            if (tries < 2
+                    && center.squaredDistanceTo(p.getPos()) <= 144.0
+                    && !blockNear(w, ore, 2, 2, 2, Blocks.LAVA)) {
+                GREED.put(key, center.squaredDistanceTo(b.getPos()) < 6.0 ? 99 : tries + 1);
+                if (tries == 0) speak(b, p, "greedore", 1200, GREED_ORE, 2, t);
+                walkTo(b, center, 1.0, t, 30);
+                return true;
+            }
+        }
+        return false;
+    }
+    }
