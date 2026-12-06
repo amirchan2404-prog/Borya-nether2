@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "borya_nether",
-  "version": "${version}",
+  "version": "1.0.8",
   "name": "Borya Nether Addon",
   "description": "Аддон к моду «Боря»: Боря идёт с тобой через портал в Незер и обратно. Не содержит кода оригинала.",
   "authors": ["Claude (по просьбе игрока)"],
@@ -16,6 +16,6 @@
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "mcfriend": "*"
+    "mcfriend": "1.0.x"
   }
 }
