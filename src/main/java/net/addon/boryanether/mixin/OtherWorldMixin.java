@@ -33,7 +33,21 @@ public class OtherWorldMixin {
         }
     }
 
-    @Inject(method = "\u0442\u044b\u041f\u0435\u0440\u0435\u0448\u0451\u043b", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    @Inject(
+    target = @Desc(
+        value = "\u0442\u044b\u041f\u0435\u0440\u0435\u0448\u0451\u043b",
+        args = {
+            net.donila.friend.entity.BoryaEntity.class,
+            net.donila.friend.task.\u0414\u0440\u0443\u0433\u043e\u0439\u041c\u0438\u0440.\u041c\u0438\u0440.class,
+            net.donila.friend.task.\u0414\u0440\u0443\u0433\u043e\u0439\u041c\u0438\u0440.\u041c\u0438\u0440.class
+        },
+        ret = void.class
+    ),
+    at = @At("HEAD"),
+    cancellable = true,
+    require = 0,
+    remap = false
+)
     private void boryaNether$keepWithPlayer(@Coerce Object borya, @Coerce Object from, @Coerce Object to, CallbackInfo ci) {
         if (borya instanceof Entity e
                 && BoryaNether.TAKEN.contains(e.getUuid())
