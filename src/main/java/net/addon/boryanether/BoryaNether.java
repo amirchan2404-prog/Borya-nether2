@@ -905,7 +905,7 @@ public class BoryaNether implements ModInitializer {
 
     private static boolean inStructure(ServerWorld w, BlockPos pos, RegistryKey<Structure> key) {
         try {
-            return w.getStructureAccessor().getStructureContaining(pos, key).hasChildren();
+            return w.getStructureAccessor().getStructureContaining(pos, entry -> entry.matchesKey(key)).hasChildren();
         } catch (Throwable ex) {
             return false;
         }
