@@ -1,8 +1,9 @@
 
 package net.addon.boryanether.mixin;
 
-import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.skills.MineProgress;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentLevelEntry;
 import net.minecraft.enchantment.Enchantments;
@@ -20,14 +21,17 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.lang.reflect.Method;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Pseudo
 @Mixin(targets = "net.donila.friend.task.\u0421\u0430\u043c\u0412\u0428\u0430\u0445\u0442\u0443", remap = false)
 public abstract class MineFindsRewardMixin {
+
     @Shadow(remap = false)
     private boolean кончил;
 
@@ -40,7 +44,7 @@ public abstract class MineFindsRewardMixin {
         require = 0,
         remap = false
     )
-    private void boryaNether$resetReward(BoryaEntity borya, CallbackInfo ci) {
+    private void boryaNether$resetReward(@Coerce Object borya, CallbackInfo ci) {
         boryaNether$rewarded = false;
     }
 
@@ -50,22 +54,47 @@ public abstract class MineFindsRewardMixin {
         require = 0,
         remap = false
     )
-    private void boryaNether$giveFind(BoryaEntity borya, CallbackInfo ci) {
-        if (!кончил || boryaNether$rewarded || !MineProgress.взят("\u043d\u0430\u0445\u043e\u0434\u043a\u0438")) {
+    private void boryaNether$giveFind(@Coerce Object borya, CallbackInfo ci) {
+        if (!кончил || boryaNether$rewarded
+                || !MineProgress.взят("\u043d\u0430\u0445\u043e\u0434\u043a\u0438")) {
+            return;
+        }
+
+        if (!(borya instanceof Entity entity)) {
             return;
         }
 
         boryaNether$rewarded = true;
-        ItemStack reward = boryaNether$createReward(borya.getWorld());
 
-        if (borya.bag() instanceof SimpleInventory bag) {
-            ItemStack remainder = bag.addStack(reward);
-            if (!remainder.isEmpty()) {
-                borya.dropStack(remainder);
+        ItemStack reward = boryaNether$createReward(entity.getWorld());
+
+        try {
+            Method bagMethod = borya.getClass().getMethod("bag");
+            Object inventory = bagMethod.invoke(borya);
+
+            if (inventory instanceof SimpleInventory bag) {
+                ItemStack remainder = bag.addStack(reward);
+                if (!remainder.isEmpty()) {
+                    boryaNether$drop(entity, remainder);
+                }
+                return;
             }
-        } else {
-            borya.dropStack(reward);
+        } catch (Exception ignored) {
         }
+
+        boryaNether$drop(entity, reward);
+    }
+
+    @Unique
+    private static void boryaNether$drop(Entity entity, ItemStack stack) {
+        World world = entity.getWorld();
+        world.spawnEntity(new ItemEntity(
+            world,
+            entity.getX(),
+            entity.getY(),
+            entity.getZ(),
+            stack
+        ));
     }
 
     @Unique
@@ -98,6 +127,7 @@ public abstract class MineFindsRewardMixin {
             new ItemStack(Items.MUSIC_DISC_PIGSTEP),
             new ItemStack(Items.MUSIC_DISC_RELIC)
         };
+
         return discs[random.nextInt(discs.length)];
     }
 
@@ -105,6 +135,7 @@ public abstract class MineFindsRewardMixin {
     private static ItemStack boryaNether$enchantedBook(World world, int choice) {
         RegistryKey<Enchantment> key;
         int level;
+
         switch (choice) {
             case 0 -> { key = Enchantments.UNBREAKING; level = 2; }
             case 1 -> { key = Enchantments.EFFICIENCY; level = 2; }
@@ -116,12 +147,18 @@ public abstract class MineFindsRewardMixin {
             default -> { key = Enchantments.SILK_TOUCH; level = 1; }
         }
 
-        Registry<Enchantment> registry = world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-        RegistryEntry<Enchantment> enchantment = registry.getEntry(key).orElse(null);
+        Registry<Enchantment> registry =
+                world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+
+        RegistryEntry<Enchantment> enchantment =
+                registry.getEntry(key).orElse(null);
+
         if (enchantment == null) {
             return new ItemStack(Items.GOLDEN_APPLE);
         }
-        return EnchantedBookItem.forEnchantment(new EnchantmentLevelEntry(enchantment, level));
+
+        return EnchantedBookItem.forEnchantment(
+                new EnchantmentLevelEntry(enchantment, level)
+        );
     }
 }
-
