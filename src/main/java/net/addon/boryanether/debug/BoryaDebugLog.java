@@ -14,21 +14,47 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public final class BoryaDebugLog {
-    private static final Path LOG_FILE = FabricLoader.getInstance()
-            .getGameDir().resolve("logs").resolve("borya-debug.log");
+    private static final Path LOG_DIR = FabricLoader.getInstance()
+            .getGameDir().resolve("logs");
 
-    private record Snapshot(String dimension, double x, double y, double z, int lastLogTick) {}
+    private static final DateTimeFormatter FILE_DATE =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS");
+
+    private static final DateTimeFormatter DISPLAY_DATE =
+            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
+
+    private static MinecraftServer activeServer;
+    private static Path logFile;
+
+    private record Snapshot(
+            String dimension,
+            double x,
+            double y,
+            double z,
+            int lastLogTick
+    ) {}
+
     private static final Map<UUID, Snapshot> LAST = new HashMap<>();
 
     private BoryaDebugLog() {}
 
-    public static synchronized void scan(MinecraftServer server, int tick, EntityType<?> boryaType) {
+    public static synchronized void scan(
+            MinecraftServer server,
+            int tick,
+            EntityType<?> boryaType
+    ) {
         if (boryaType == null) return;
+
+        if (activeServer != server) {
+            startSession(server);
+        }
 
         for (ServerWorld world : server.getWorlds()) {
             String dimension = world.getRegistryKey().getValue().toString();
@@ -40,6 +66,7 @@ public final class BoryaDebugLog {
                 double x = entity.getX();
                 double y = entity.getY();
                 double z = entity.getZ();
+
                 Snapshot previous = LAST.get(uuid);
 
                 boolean firstSeen = previous == null;
@@ -50,54 +77,117 @@ public final class BoryaDebugLog {
                 double dy = firstSeen ? 0 : y - previous.y();
                 double dz = firstSeen ? 0 : z - previous.z();
 
-                boolean moved = firstSeen || dx * dx + dy * dy + dz * dz >= 16.0;
-                boolean heartbeat = firstSeen || tick - previous.lastLogTick() >= 600;
+                boolean moved = firstSeen
+                        || dx * dx + dy * dy + dz * dz >= 16.0;
+
+                boolean heartbeat = firstSeen
+                        || tick - previous.lastLogTick() >= 600;
 
                 if (firstSeen) {
-                    write("FOUND uuid=" + uuid + " dimension=" + dimension
-                            + " pos=" + position(x, y, z) + health(entity));
+                    write("FOUND uuid=" + uuid
+                            + " dimension=" + dimension
+                            + " pos=" + position(x, y, z)
+                            + health(entity));
+
                 } else if (dimensionChanged) {
-                    write("DIMENSION_CHANGE uuid=" + uuid + " from=" + previous.dimension()
-                            + " to=" + dimension + " pos=" + position(x, y, z) + health(entity));
+                    write("DIMENSION_CHANGE uuid=" + uuid
+                            + " from=" + previous.dimension()
+                            + " to=" + dimension
+                            + " pos=" + position(x, y, z)
+                            + health(entity));
+
                 } else if (moved || heartbeat) {
-                    write("POSITION uuid=" + uuid + " dimension=" + dimension
-                            + " pos=" + position(x, y, z) + health(entity));
+                    write("POSITION uuid=" + uuid
+                            + " dimension=" + dimension
+                            + " pos=" + position(x, y, z)
+                            + health(entity));
                 }
 
-                int lastLogTick = (firstSeen || dimensionChanged || moved || heartbeat)
-                        ? tick : previous.lastLogTick();
+                int lastLogTick =
+                        (firstSeen || dimensionChanged || moved || heartbeat)
+                                ? tick
+                                : previous.lastLogTick();
 
-                LAST.put(uuid, new Snapshot(dimension, x, y, z, lastLogTick));
+                LAST.put(uuid, new Snapshot(
+                        dimension, x, y, z, lastLogTick
+                ));
             }
         }
     }
 
+    private static void startSession(MinecraftServer server) {
+        activeServer = server;
+        LAST.clear();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        String fileName = "borya-debug-"
+                + now.format(FILE_DATE)
+                + ".log";
+
+        logFile = LOG_DIR.resolve(fileName);
+
+        try {
+            Files.createDirectories(LOG_DIR);
+
+            String header =
+                    "========================================\n"
+                    + "НАЧАЛО ИГРОВОЙ СЕССИИ\n"
+                    + "Дата и время: "
+                    + now.format(DISPLAY_DATE)
+                    + "\n"
+                    + "========================================\n";
+
+            Files.writeString(
+                    logFile,
+                    header,
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE
+            );
+
+        } catch (IOException exception) {
+            System.err.println(
+                    "[borya_nether] Не удалось создать лог Бори: "
+                            + exception.getClass().getSimpleName()
+            );
+        }
+    }
+
     private static String position(double x, double y, double z) {
-        return String.format(java.util.Locale.ROOT,
-                "X=%.2f Y=%.2f Z=%.2f", x, y, z);
+        return String.format(
+                java.util.Locale.ROOT,
+                "X=%.2f Y=%.2f Z=%.2f",
+                x, y, z
+        );
     }
 
     private static String health(Entity entity) {
         if (entity instanceof LivingEntity living) {
-            return " health=" + living.getHealth() + "/" + living.getMaxHealth();
+            return " health=" + living.getHealth()
+                    + "/" + living.getMaxHealth();
         }
         return "";
     }
 
     private static void write(String message) {
+        if (logFile == null) return;
+
         String line = "[" + Instant.now() + "] " + message;
+
         try {
-            Files.createDirectories(LOG_FILE.getParent());
             Files.writeString(
-                    LOG_FILE,
+                    logFile,
                     line + System.lineSeparator(),
                     StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND
             );
         } catch (IOException exception) {
-            System.err.println("[borya_nether] Не удалось записать лог Бори: "
-                    + exception.getClass().getSimpleName());
+            System.err.println(
+                    "[borya_nether] Не удалось записать лог Бори: "
+                            + exception.getClass().getSimpleName()
+            );
         }
     }
 }
