@@ -46,15 +46,27 @@ public final class BoryaDebugLog {
     private BoryaDebugLog() {}
 
     public static synchronized void scan(
-            MinecraftServer server,
-            int tick,
-            EntityType<?> boryaType
-    ) {
-        if (boryaType == null) return;
+        MinecraftServer server,
+        int tick,
+        EntityType<?> boryaType
+) {
+    if (activeServer != server) {
+        startSession(server);
+        missingTypeLogged = false;
+    }
 
-        if (activeServer != server) {
-            startSession(server);
+    if (boryaType == null) {
+        if (!missingTypeLogged) {
+            write("ERROR: Borya entity type mcfriend:borya not found");
+            missingTypeLogged = true;
         }
+        return;
+    }
+
+    if (missingTypeLogged) {
+        write("BORYA_ENTITY_TYPE_FOUND");
+        missingTypeLogged = false;
+    }
 
         for (ServerWorld world : server.getWorlds()) {
             String dimension = world.getRegistryKey().getValue().toString();
