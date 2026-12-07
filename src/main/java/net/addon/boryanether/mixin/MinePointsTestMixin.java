@@ -4,6 +4,7 @@ package net.addon.boryanether.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Desc;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -14,8 +15,11 @@ import java.lang.reflect.Method;
 @Mixin(targets = "net.donila.friend.skills.MineProgress", remap = false)
 public abstract class MinePointsTestMixin {
 
-    @Inject(
-        method = "\u043e\u0447\u043a\u0438()I",
+        @Inject(
+        target = @Desc(
+            value = "\u043e\u0447\u043a\u0438",
+            ret = int.class
+        ),
         at = @At("RETURN"),
         cancellable = true,
         require = 0,
