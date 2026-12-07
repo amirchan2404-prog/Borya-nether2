@@ -1,7 +1,5 @@
-
 package net.addon.boryanether.mixin;
 
-import net.donila.friend.skills.MineProgress;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.enchantment.Enchantment;
@@ -16,6 +14,7 @@ import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.world.World;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,7 +28,10 @@ import java.lang.reflect.Method;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Pseudo
-@Mixin(targets = "net.donila.friend.task.\u0421\u0430\u043c\u0412\u0428\u0430\u0445\u0442\u0443", remap = false)
+@Mixin(
+    targets = "net.donila.friend.task.\u0421\u0430\u043c\u0412\u0428\u0430\u0445\u0442\u0443",
+    remap = false
+)
 public abstract class MineFindsRewardMixin {
 
     @Shadow(remap = false)
@@ -44,19 +46,28 @@ public abstract class MineFindsRewardMixin {
         require = 0,
         remap = false
     )
-    private void boryaNether$resetReward(@Coerce Object borya, CallbackInfo ci) {
+    private void boryaNether$resetReward(
+        @Coerce Object borya,
+        CallbackInfo ci
+    ) {
         boryaNether$rewarded = false;
     }
 
     @Inject(
         method = "end(Lnet/donila/friend/entity/BoryaEntity;)V",
-        at = @At("HEAD"),
+        at = @At("TAIL"),
         require = 0,
         remap = false
     )
-    private void boryaNether$giveFind(@Coerce Object borya, CallbackInfo ci) {
-        if (!кончил || boryaNether$rewarded
-                || !MineProgress.взят("\u043d\u0430\u0445\u043e\u0434\u043a\u0438")) {
+    private void boryaNether$giveFind(
+        @Coerce Object borya,
+        CallbackInfo ci
+    ) {
+        if (!кончил || boryaNether$rewarded) {
+            return;
+        }
+
+        if (!boryaNether$hasFindsSkill()) {
             return;
         }
 
@@ -74,9 +85,11 @@ public abstract class MineFindsRewardMixin {
 
             if (inventory instanceof SimpleInventory bag) {
                 ItemStack remainder = bag.addStack(reward);
+
                 if (!remainder.isEmpty()) {
                     boryaNether$drop(entity, remainder);
                 }
+
                 return;
             }
         } catch (Exception ignored) {
@@ -86,15 +99,42 @@ public abstract class MineFindsRewardMixin {
     }
 
     @Unique
+    private static boolean boryaNether$hasFindsSkill() {
+        try {
+            Class<?> mineProgress = Class.forName(
+                "net.donila.friend.skills.MineProgress"
+            );
+
+            Method method = mineProgress.getMethod(
+                "\u0432\u0437\u044f\u0442",
+                String.class
+            );
+
+            Object result = method.invoke(
+                null,
+                "\u043d\u0430\u0445\u043e\u0434\u043a\u0438"
+            );
+
+            return Boolean.TRUE.equals(result);
+
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    @Unique
     private static void boryaNether$drop(Entity entity, ItemStack stack) {
         World world = entity.getWorld();
-        world.spawnEntity(new ItemEntity(
-            world,
-            entity.getX(),
-            entity.getY(),
-            entity.getZ(),
-            stack
-        ));
+
+        world.spawnEntity(
+            new ItemEntity(
+                world,
+                entity.getX(),
+                entity.getY(),
+                entity.getZ(),
+                stack
+            )
+        );
     }
 
     @Unique
@@ -105,6 +145,7 @@ public abstract class MineFindsRewardMixin {
         if (roll < 50) {
             return boryaNether$enchantedBook(world, random.nextInt(8));
         }
+
         if (roll < 85) {
             return new ItemStack(Items.GOLDEN_APPLE);
         }
@@ -132,33 +173,60 @@ public abstract class MineFindsRewardMixin {
     }
 
     @Unique
-    private static ItemStack boryaNether$enchantedBook(World world, int choice) {
+    private static ItemStack boryaNether$enchantedBook(
+        World world,
+        int choice
+    ) {
         RegistryKey<Enchantment> key;
         int level;
 
         switch (choice) {
-            case 0 -> { key = Enchantments.UNBREAKING; level = 2; }
-            case 1 -> { key = Enchantments.EFFICIENCY; level = 2; }
-            case 2 -> { key = Enchantments.FORTUNE; level = 1; }
-            case 3 -> { key = Enchantments.MENDING; level = 1; }
-            case 4 -> { key = Enchantments.PROTECTION; level = 2; }
-            case 5 -> { key = Enchantments.SHARPNESS; level = 2; }
-            case 6 -> { key = Enchantments.POWER; level = 2; }
-            default -> { key = Enchantments.SILK_TOUCH; level = 1; }
+            case 0 -> {
+                key = Enchantments.UNBREAKING;
+                level = 2;
+            }
+            case 1 -> {
+                key = Enchantments.EFFICIENCY;
+                level = 2;
+            }
+            case 2 -> {
+                key = Enchantments.FORTUNE;
+                level = 1;
+            }
+            case 3 -> {
+                key = Enchantments.MENDING;
+                level = 1;
+            }
+            case 4 -> {
+                key = Enchantments.PROTECTION;
+                level = 2;
+            }
+            case 5 -> {
+                key = Enchantments.SHARPNESS;
+                level = 2;
+            }
+            case 6 -> {
+                key = Enchantments.POWER;
+                level = 2;
+            }
+            default -> {
+                key = Enchantments.SILK_TOUCH;
+                level = 1;
+            }
         }
 
         Registry<Enchantment> registry =
-                world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+            world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
 
         RegistryEntry<Enchantment> enchantment =
-                registry.getEntry(key).orElse(null);
+            registry.getEntry(key).orElse(null);
 
         if (enchantment == null) {
             return new ItemStack(Items.GOLDEN_APPLE);
         }
 
         return EnchantedBookItem.forEnchantment(
-                new EnchantmentLevelEntry(enchantment, level)
+            new EnchantmentLevelEntry(enchantment, level)
         );
     }
 }
