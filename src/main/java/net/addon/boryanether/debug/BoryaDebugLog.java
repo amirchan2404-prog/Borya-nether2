@@ -32,7 +32,8 @@ public final class BoryaDebugLog {
 
     private static MinecraftServer activeServer;
     private static Path logFile;
-
+    private static boolean missingTypeLogged = false;
+    
     private record Snapshot(
             String dimension,
             double x,
