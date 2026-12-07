@@ -2,6 +2,11 @@
 package net.addon.boryanether.debug;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,15 +14,77 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public final class BoryaDebugLog {
     private static final Path LOG_FILE = FabricLoader.getInstance()
             .getGameDir().resolve("logs").resolve("borya-debug.log");
 
-    private BoryaDebugLog() {
+    private record Snapshot(String dimension, double x, double y, double z, int lastLogTick) {}
+    private static final Map<UUID, Snapshot> LAST = new HashMap<>();
+
+    private BoryaDebugLog() {}
+
+    public static synchronized void scan(MinecraftServer server, int tick, EntityType<?> boryaType) {
+        if (boryaType == null) return;
+
+        for (ServerWorld world : server.getWorlds()) {
+            String dimension = world.getRegistryKey().getValue().toString();
+
+            for (Entity entity : world.iterateEntities()) {
+                if (entity.getType() != boryaType || !entity.isAlive()) continue;
+
+                UUID uuid = entity.getUuid();
+                double x = entity.getX();
+                double y = entity.getY();
+                double z = entity.getZ();
+                Snapshot previous = LAST.get(uuid);
+
+                boolean firstSeen = previous == null;
+                boolean dimensionChanged = previous != null
+                        && !previous.dimension().equals(dimension);
+
+                double dx = firstSeen ? 0 : x - previous.x();
+                double dy = firstSeen ? 0 : y - previous.y();
+                double dz = firstSeen ? 0 : z - previous.z();
+
+                boolean moved = firstSeen || dx * dx + dy * dy + dz * dz >= 16.0;
+                boolean heartbeat = firstSeen || tick - previous.lastLogTick() >= 600;
+
+                if (firstSeen) {
+                    write("FOUND uuid=" + uuid + " dimension=" + dimension
+                            + " pos=" + position(x, y, z) + health(entity));
+                } else if (dimensionChanged) {
+                    write("DIMENSION_CHANGE uuid=" + uuid + " from=" + previous.dimension()
+                            + " to=" + dimension + " pos=" + position(x, y, z) + health(entity));
+                } else if (moved || heartbeat) {
+                    write("POSITION uuid=" + uuid + " dimension=" + dimension
+                            + " pos=" + position(x, y, z) + health(entity));
+                }
+
+                int lastLogTick = (firstSeen || dimensionChanged || moved || heartbeat)
+                        ? tick : previous.lastLogTick();
+
+                LAST.put(uuid, new Snapshot(dimension, x, y, z, lastLogTick));
+            }
+        }
     }
 
-    public static synchronized void log(String message) {
+    private static String position(double x, double y, double z) {
+        return String.format(java.util.Locale.ROOT,
+                "X=%.2f Y=%.2f Z=%.2f", x, y, z);
+    }
+
+    private static String health(Entity entity) {
+        if (entity instanceof LivingEntity living) {
+            return " health=" + living.getHealth() + "/" + living.getMaxHealth();
+        }
+        return "";
+    }
+
+    private static void write(String message) {
         String line = "[" + Instant.now() + "] " + message;
         try {
             Files.createDirectories(LOG_FILE.getParent());
@@ -29,9 +96,8 @@ public final class BoryaDebugLog {
                     StandardOpenOption.APPEND
             );
         } catch (IOException exception) {
-            System.err.println("[borya_nether] Не удалось записать лог: "
+            System.err.println("[borya_nether] Не удалось записать лог Бори: "
                     + exception.getClass().getSimpleName());
         }
     }
 }
-
