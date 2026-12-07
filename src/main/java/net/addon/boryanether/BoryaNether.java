@@ -1,5 +1,6 @@
 package net.addon.boryanether;
 
+import net.addon.boryanether.debug.BoryaDebugLog;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -314,7 +315,8 @@ public class BoryaNether implements ModInitializer {
                     }
                 }
                 if (t % 100 == 50) {
-                    safety(server, t);
+    BoryaDebugLog.scan(server, t, boryaType());
+    safety(server, t);
                 }
             } catch (Throwable ex) {
                 LOG.warn("Borya Nether tick error", ex);
