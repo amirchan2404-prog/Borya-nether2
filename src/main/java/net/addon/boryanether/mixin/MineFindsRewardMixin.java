@@ -119,28 +119,6 @@ private static boolean boryaNether$hasFindsSkill() {
         return false;
     }
 }
-        try {
-            Class<?> mineProgress = Class.forName(
-                "net.donila.friend.skills.MineProgress"
-            );
-
-            Method method = mineProgress.getMethod(
-                "\u0432\u0437\u044f\u0442",
-                String.class
-            );
-
-            Object result = method.invoke(
-                null,
-                "\u043d\u0430\u0445\u043e\u0434\u043a\u0438"
-            );
-
-            return Boolean.TRUE.equals(result);
-
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            return false;
-        }
-    }
-
     @Unique
     private static void boryaNether$drop(Entity entity, ItemStack stack) {
         World world = entity.getWorld();
