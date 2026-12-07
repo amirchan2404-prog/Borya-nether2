@@ -1,4 +1,3 @@
-
 package net.addon.boryanether.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,7 +11,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 @Pseudo
-@Mixin(targets = "net.donila.friend.skills.WorldSkills", remap = false)
+@Mixin(
+    targets = "net.donila.friend.skills.WorldSkills",
+    remap = false
+)
 public abstract class MinePointsTestMixin {
 
     @Unique
@@ -20,14 +22,34 @@ public abstract class MinePointsTestMixin {
 
     @Inject(
         method = "get()Lnet/donila/friend/skills/WorldSkills;",
+        at = @At("HEAD"),
+        require = 1,
+        remap = false
+    )
+    private static void boryaNether$beforeGet(
+        CallbackInfoReturnable<Object> cir
+    ) {
+        System.err.println(
+            "[borya_nether] TEST: WorldSkills.get() CALLED"
+        );
+    }
+
+    @Inject(
+        method = "get()Lnet/donila/friend/skills/WorldSkills;",
         at = @At("RETURN"),
         require = 1,
         remap = false
     )
-    private static void boryaNether$infiniteMinePoints(
+    private static void boryaNether$afterGet(
         CallbackInfoReturnable<Object> cir
     ) {
         Object skills = cir.getReturnValue();
+
+        System.err.println(
+            "[borya_nether] TEST: get() RETURNED: " +
+            (skills == null ? "NULL" : skills.getClass().getName())
+        );
+
         if (skills == null) return;
 
         try {
@@ -36,8 +58,14 @@ public abstract class MinePointsTestMixin {
             );
             points.setAccessible(true);
 
-            if (points.getInt(skills) != 999_999) {
-                points.setInt(skills, 999_999);
+            int oldPoints = points.getInt(skills);
+
+            System.err.println(
+                "[borya_nether] TEST: OLD POINTS = " + oldPoints
+            );
+
+            if (oldPoints != 999999) {
+                points.setInt(skills, 999999);
 
                 Method changed = skills.getClass().getDeclaredMethod(
                     "\u0438\u0437\u043c\u0435\u043d\u0435\u043d\u043e"
@@ -46,6 +74,11 @@ public abstract class MinePointsTestMixin {
                 changed.invoke(skills);
             }
 
+            System.err.println(
+                "[borya_nether] TEST: NEW POINTS = " +
+                points.getInt(skills)
+            );
+
             if (!boryaNether$logged) {
                 System.err.println(
                     "[borya_nether] TEST: 999999 MINE POINTS SET"
@@ -53,10 +86,11 @@ public abstract class MinePointsTestMixin {
                 boryaNether$logged = true;
             }
 
-        } catch (Exception e) {
+        } catch (Throwable e) {
             System.err.println(
-                "[borya_nether] Mine points error: " + e
+                "[borya_nether] TEST: REFLECTION ERROR"
             );
+            e.printStackTrace();
         }
     }
 }
