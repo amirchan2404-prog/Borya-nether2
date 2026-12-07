@@ -9,7 +9,6 @@
   "mixins": [
   "OtherWorldMixin", 
   "MineFindsRewardMixin", 
-  "MinePointsTestMixin", 
   "MineFindsUnlockMixin"
   ]
 }
