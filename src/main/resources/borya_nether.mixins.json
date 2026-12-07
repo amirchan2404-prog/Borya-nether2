@@ -7,8 +7,7 @@
     "defaultRequire": 0
   },
   "mixins": [
-  "OtherWorldMixin",
-  "MineFindsUnlockMixin",
+  "OtherWorldMixin", 
   "MineFindsRewardMixin", 
   "MinePointsTestMixin"
   ]
