@@ -99,7 +99,26 @@ public abstract class MineFindsRewardMixin {
     }
 
     @Unique
-    private static boolean boryaNether$hasFindsSkill() {
+private static boolean boryaNether$hasFindsSkill() {
+    try {
+        Class<?> openSkills = Class.forName(
+            "net.donila.friend.skills.OpenSkills"
+        );
+
+        Method method = openSkills.getMethod(
+            "\u043e\u0442\u043a\u0440\u044b\u0442",
+            String.class,
+            String.class
+        );
+
+        return Boolean.TRUE.equals(
+            method.invoke(null, "mine", "\u043d\u0430\u0445\u043e\u0434\u043a\u0438")
+        );
+
+    } catch (ReflectiveOperationException | LinkageError ignored) {
+        return false;
+    }
+}
         try {
             Class<?> mineProgress = Class.forName(
                 "net.donila.friend.skills.MineProgress"
