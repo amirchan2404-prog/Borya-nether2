@@ -490,7 +490,36 @@ public class BoryaNether implements ModInitializer {
         }
     }
 
-    private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
+    
+private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
+    Vec3d spot = safeSpot(dest, want);
+
+    if (spot == null) {
+        LOG.info("No safe spot for Borya, not moving him");
+        return null;
+    }
+
+    UUID id = borya.getUuid();
+    TAKEN.add(id);
+
+    Entity moved = borya.teleportTo(new TeleportTarget(
+            dest,
+            spot,
+            Vec3d.ZERO,
+            borya.getYaw(),
+            borya.getPitch(),
+            TeleportTarget.NO_OP
+    ));
+
+    if (moved == null) {
+        TAKEN.remove(id);
+    } else {
+        protect(moved);
+    }
+
+    return moved;
+}
+
         Vec3d spot = safeSpot(dest, want);
         if (spot == null) {
             BlockPos c = BlockPos.ofFloored(want);
