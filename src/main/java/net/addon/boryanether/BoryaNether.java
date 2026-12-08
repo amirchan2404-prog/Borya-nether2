@@ -639,8 +639,13 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
             Delayed d = it.next();
             if (t < d.at()) continue;
             it.remove();
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.player());
+                        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.player());
             if (p == null) continue;
+
+            if (!p.getServerWorld().getRegistryKey().equals(d.world())) {
+                continue;
+            }
+
             List<Entity> bs = findBoryas(p.getServerWorld(), p.getPos(), 16);
             if (bs.isEmpty()) continue;
             String line = d.pool()[ThreadLocalRandom.current().nextInt(d.pool().length)];
