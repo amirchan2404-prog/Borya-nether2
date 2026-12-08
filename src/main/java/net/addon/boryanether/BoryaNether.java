@@ -520,27 +520,6 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
     return moved;
 }
 
-        Vec3d spot = safeSpot(dest, want);
-        if (spot == null) {
-            BlockPos c = BlockPos.ofFloored(want);
-            BlockState here = dest.getBlockState(c);
-            if (!dest.getFluidState(c).isEmpty() || here.isOf(Blocks.FIRE) || here.isOf(Blocks.SOUL_FIRE)) {
-                LOG.info("No safe spot for Borya, not moving him");
-                return null;
-            }
-            spot = want;
-        }
-        UUID id = borya.getUuid();
-        TAKEN.add(id);
-        Entity moved = borya.teleportTo(new TeleportTarget(dest, spot, Vec3d.ZERO,
-                borya.getYaw(), borya.getPitch(), TeleportTarget.NO_OP));
-        if (moved == null) {
-            TAKEN.remove(id);
-        } else {
-            protect(moved);
-        }
-        return moved;
-    }
 
     /** Короткая команда идти в точку. Не чаще раза в lock тиков, чтобы не мешать обычному следованию. */
     private static boolean walkTo(Entity b, Vec3d target, double speed, int t, int lock) {
