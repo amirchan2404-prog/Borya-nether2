@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -281,7 +282,13 @@ public class BoryaNether implements ModInitializer {
     @Override
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(BoryaNether::load);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            save();
+            resetState();
+        });
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                forgetPlayer(handler.getPlayer().getUuid()));
 
         Identifier early = Identifier.of(ID, "early");
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.addPhaseOrdering(early, Event.DEFAULT_PHASE);
@@ -304,22 +311,32 @@ public class BoryaNether implements ModInitializer {
             int t = server.getTicks();
             try {
                 runDelayed(server, t);
-                if (t % 5 == 0) {
-                    for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+            } catch (Throwable ex) {
+                LOG.warn("Borya Nether delayed lines error", ex);
+            }
+            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                try {
+                    if (t % 5 == 0) {
                         LAST.put(p.getUuid(), new Last(p.getServerWorld().getRegistryKey(), p.getPos()));
                     }
-                }
-                if (t % 10 == 0) {
-                    for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                    if (t % 10 == 0) {
                         reactions(p, t);
                     }
+                } catch (Throwable ex) {
+                    LOG.warn("Borya Nether error for player {}", p.getName().getString(), ex);
                 }
-                if (t % 100 == 50) {
-    BoryaDebugLog.scan(server, t, boryaType());
-    safety(server, t);
+            }
+            if (t % 100 == 50) {
+                try {
+                    BoryaDebugLog.scan(server, t, boryaType());
+                } catch (Throwable ex) {
+                    LOG.warn("Borya debug log error", ex);
                 }
-            } catch (Throwable ex) {
-                LOG.warn("Borya Nether tick error", ex);
+                try {
+                    safety(server, t);
+                } catch (Throwable ex) {
+                    LOG.warn("Borya Nether safety error", ex);
+                }
             }
         });
     }
@@ -327,6 +344,7 @@ public class BoryaNether implements ModInitializer {
     // ---------- Сохранение (визиты и достижения) ----------
 
     private static void load(MinecraftServer server) {
+        resetState();
         try {
             storePath = server.getSavePath(WorldSavePath.ROOT).resolve("borya_nether.properties");
             STORE.clear();
@@ -338,6 +356,38 @@ public class BoryaNether implements ModInitializer {
         } catch (Throwable ex) {
             LOG.warn("Could not load Borya Nether data", ex);
         }
+    }
+
+    /** Тики сервера начинаются с нуля в каждом мире, поэтому старые таймеры надо сбрасывать. */
+    private static void resetState() {
+        TAKEN.clear();
+        LAST.clear();
+        PREV.clear();
+        NEXT_IDLE.clear();
+        NEXT.clear();
+        LAST_SPOKE.clear();
+        FAR_COUNT.clear();
+        HEALTH.clear();
+        BIOME.clear();
+        FEAR_UNTIL.clear();
+        PANIC_UNTIL.clear();
+        LAVA.clear();
+        NAV_UNTIL.clear();
+        GREED.clear();
+        DELAYED.clear();
+    }
+
+    private static void forgetPlayer(UUID pid) {
+        LAST.remove(pid);
+        PREV.remove(pid);
+        NEXT_IDLE.remove(pid);
+        LAST_SPOKE.remove(pid);
+        BIOME.remove(pid);
+        PANIC_UNTIL.remove(pid);
+        LAVA.remove(pid);
+        String prefix = pid + ":";
+        NEXT.keySet().removeIf(k -> k.startsWith(prefix));
+        DELAYED.removeIf(d -> d.player().equals(pid));
     }
 
     private static void save() {
@@ -490,36 +540,34 @@ public class BoryaNether implements ModInitializer {
         }
     }
 
-    
-private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
-    Vec3d spot = safeSpot(dest, want);
+    private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
+        Vec3d spot = safeSpot(dest, want);
 
-    if (spot == null) {
-        LOG.info("No safe spot for Borya, not moving him");
-        return null;
+        if (spot == null) {
+            LOG.info("No safe spot for Borya, not moving him");
+            return null;
+        }
+
+        UUID id = borya.getUuid();
+        TAKEN.add(id);
+
+        Entity moved = borya.teleportTo(new TeleportTarget(
+                dest,
+                spot,
+                Vec3d.ZERO,
+                borya.getYaw(),
+                borya.getPitch(),
+                TeleportTarget.NO_OP
+        ));
+
+        if (moved == null) {
+            TAKEN.remove(id);
+        } else {
+            protect(moved);
+        }
+
+        return moved;
     }
-
-    UUID id = borya.getUuid();
-    TAKEN.add(id);
-
-    Entity moved = borya.teleportTo(new TeleportTarget(
-            dest,
-            spot,
-            Vec3d.ZERO,
-            borya.getYaw(),
-            borya.getPitch(),
-            TeleportTarget.NO_OP
-    ));
-
-    if (moved == null) {
-        TAKEN.remove(id);
-    } else {
-        protect(moved);
-    }
-
-    return moved;
-}
-
 
     /** Короткая команда идти в точку. Не чаще раза в lock тиков, чтобы не мешать обычному следованию. */
     private static boolean walkTo(Entity b, Vec3d target, double speed, int t, int lock) {
@@ -619,7 +667,7 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
                 int n = visits(id);
                 DELAYED.add(new Delayed(now + 20, id, dest.getRegistryKey(), n <= 1 ? FIRST_VISIT : REPEAT_VISIT, n));
                 if (ThreadLocalRandom.current().nextBoolean()) {
-                DELAYED.add(new Delayed(now + 120, id, dest.getRegistryKey(), DIZZY, 0));
+                    DELAYED.add(new Delayed(now + 120, id, dest.getRegistryKey(), DIZZY, 0));
                 }
             } else {
                 boolean first = !has(id, "return");
@@ -639,7 +687,7 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
             Delayed d = it.next();
             if (t < d.at()) continue;
             it.remove();
-                        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.player());
+            ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.player());
             if (p == null) continue;
 
             if (!p.getServerWorld().getRegistryKey().equals(d.world())) {
@@ -880,7 +928,7 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
     }
 
     // 3. Реакция на биомы (только при входе в новый биом)
-            private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+    private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         var keyOpt = w.getBiome(p.getBlockPos()).getKey();
         if (keyOpt.isEmpty()) return false;
 
@@ -908,7 +956,8 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
         }
 
         return false;
-            }
+    }
+
     // 7. Достижения (каждое один раз, хранятся в мире)
     private static boolean achievements(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         if (t % 20 != 0) return false;
@@ -990,4 +1039,4 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
         }
         return false;
     }
-    }
+                                     }
