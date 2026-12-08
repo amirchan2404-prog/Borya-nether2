@@ -880,7 +880,7 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
     }
 
     // 3. Реакция на биомы (только при входе в новый биом)
-        private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+            private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         var keyOpt = w.getBiome(p.getBlockPos()).getKey();
         if (keyOpt.isEmpty()) return false;
 
