@@ -909,7 +909,7 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
 
         return false;
             }
-    / 7. Достижения (каждое один раз, хранятся в мире)
+    // 7. Достижения (каждое один раз, хранятся в мире)
     private static boolean achievements(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         if (t % 20 != 0) return false;
         UUID id = p.getUuid();
