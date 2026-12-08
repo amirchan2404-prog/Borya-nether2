@@ -880,23 +880,36 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
     }
 
     // 3. Реакция на биомы (только при входе в новый биом)
-    private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
+        private static boolean biome(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         var keyOpt = w.getBiome(p.getBlockPos()).getKey();
         if (keyOpt.isEmpty()) return false;
+
         RegistryKey<Biome> key = keyOpt.get();
-        RegistryKey<Biome> old = BIOME.put(p.getUuid(), key);
+        UUID id = p.getUuid();
+
+        RegistryKey<Biome> old = BIOME.get(id);
         if (key.equals(old)) return false;
 
         String[] pool = null;
+
         if (key.equals(BiomeKeys.CRIMSON_FOREST)) pool = CRIMSON;
         else if (key.equals(BiomeKeys.WARPED_FOREST)) pool = WARPED;
         else if (key.equals(BiomeKeys.BASALT_DELTAS)) pool = BASALT;
         else if (key.equals(BiomeKeys.SOUL_SAND_VALLEY)) pool = SOUL;
-        if (pool == null) return false;
-        return speak(b, p, "biome:" + key.getValue(), 3600, pool, 2, t);
-    }
 
-    // 7. Достижения (каждое один раз, хранятся в мире)
+        if (pool == null) {
+            BIOME.put(id, key);
+            return false;
+        }
+
+        if (speak(b, p, "biome:" + key.getValue(), 3600, pool, 2, t)) {
+            BIOME.put(id, key);
+            return true;
+        }
+
+        return false;
+            }
+    / 7. Достижения (каждое один раз, хранятся в мире)
     private static boolean achievements(ServerWorld w, Entity b, ServerPlayerEntity p, int t) {
         if (t % 20 != 0) return false;
         UUID id = p.getUuid();
