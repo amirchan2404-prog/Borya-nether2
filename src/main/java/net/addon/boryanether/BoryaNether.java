@@ -66,7 +66,7 @@ public class BoryaNether implements ModInitializer {
     public static final Set<UUID> TAKEN = ConcurrentHashMap.newKeySet();
 
     private record Last(RegistryKey<World> world, Vec3d pos) {}
-    private record Delayed(int at, UUID player, String[] pool, int arg) {}
+    private record Delayed(int at, UUID player, RegistryKey<World> world, String[] pool, int arg) {}
     private record LavaState(int lastWarn, Vec3d pos) {}
 
     private static final Map<UUID, Last> LAST = new ConcurrentHashMap<>();
@@ -617,14 +617,14 @@ private static Entity move(Entity borya, ServerWorld dest, Vec3d want) {
             LAST_SPOKE.put(id, now + 20);
             if (isNether(dest)) {
                 int n = visits(id);
-                DELAYED.add(new Delayed(now + 20, id, n <= 1 ? FIRST_VISIT : REPEAT_VISIT, n));
+                DELAYED.add(new Delayed(now + 20, id, dest.getRegistryKey(), n <= 1 ? FIRST_VISIT : REPEAT_VISIT, n));
                 if (ThreadLocalRandom.current().nextBoolean()) {
-                    DELAYED.add(new Delayed(now + 120, id, DIZZY, 0));
+                DELAYED.add(new Delayed(now + 120, id, dest.getRegistryKey(), DIZZY, 0));
                 }
             } else {
                 boolean first = !has(id, "return");
                 if (first) give(id, "return");
-                DELAYED.add(new Delayed(now + 20, id, first ? RETURN_FIRST : RETURN, 0));
+                DELAYED.add(new Delayed(now + 20, id, dest.getRegistryKey(), first ? RETURN_FIRST : RETURN, 0));
             }
         } catch (Throwable t) {
             LOG.warn("Could not bring Borya along", t);
