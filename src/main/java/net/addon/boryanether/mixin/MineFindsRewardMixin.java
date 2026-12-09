@@ -219,7 +219,7 @@ private static boolean boryaNether$hasFindsSkill() {
             registry.getEntry(key).orElse(null);
 
         if (enchantment == null) {
-            return new ItemStack(Items.GOLDEN_APPLE);
+    return ItemStack.EMPTY;
         }
 
         return EnchantedBookItem.forEnchantment(
