@@ -485,19 +485,26 @@ public class BoryaNether implements ModInitializer {
     // ---------- Безопасность ----------
 
     private static boolean standable(ServerWorld w, BlockPos p) {
-        BlockState feet = w.getBlockState(p);
-        BlockState head = w.getBlockState(p.up());
-        BlockState floor = w.getBlockState(p.down());
-        if (!feet.getCollisionShape(w, p).isEmpty()) return false;
-        if (!head.getCollisionShape(w, p.up()).isEmpty()) return false;
-        if (!feet.getFluidState().isEmpty() || !head.getFluidState().isEmpty()) return false;
-        if (feet.isOf(Blocks.NETHER_PORTAL) || head.isOf(Blocks.NETHER_PORTAL)) return false;
-        if (feet.isOf(Blocks.FIRE) || feet.isOf(Blocks.SOUL_FIRE)) return false;
-        if (!floor.isSolidBlock(w, p.down())) return false;
-        if (!floor.getFluidState().isEmpty()) return false;
-        if (floor.isOf(Blocks.MAGMA_BLOCK)) return false;
-        if (blockNear(w, p, 1, 1, 1, Blocks.LAVA)) return false;
-        return true;
+    BlockState feet = w.getBlockState(p);
+    BlockState head = w.getBlockState(p.up());
+    BlockState floor = w.getBlockState(p.down());
+
+    if (!feet.getCollisionShape(w, p).isEmpty()) return false;
+    if (!head.getCollisionShape(w, p.up()).isEmpty()) return false;
+
+    if (!feet.getFluidState().isEmpty() || !head.getFluidState().isEmpty()) return false;
+
+    if (feet.isOf(Blocks.NETHER_PORTAL) || head.isOf(Blocks.NETHER_PORTAL)) return false;
+
+    if (feet.isOf(Blocks.FIRE) || feet.isOf(Blocks.SOUL_FIRE)
+            || head.isOf(Blocks.FIRE) || head.isOf(Blocks.SOUL_FIRE)) return false;
+
+    if (!floor.isSolidBlock(w, p.down())) return false;
+    if (!floor.getFluidState().isEmpty()) return false;
+    if (floor.isOf(Blocks.MAGMA_BLOCK)) return false;
+    if (blockNear(w, p, 1, 1, 1, Blocks.LAVA)) return false;
+
+    return true;
     }
 
     private static Vec3d searchSpot(ServerWorld w, Vec3d want, int r, int ry) {
@@ -624,16 +631,21 @@ public class BoryaNether implements ModInitializer {
     }
 
     private static void rescueToOverworld(MinecraftServer server, Entity borya, int t) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            ServerWorld pw = p.getServerWorld();
-            if (!isOverworld(pw)) continue;
-            Entity moved = move(borya, pw, p.getPos());
-            if (moved != null) {
-                LOG.info("Borya was alone in the Nether, brought to {}", p.getName().getString());
-                say(moved, p, RECALL, t);
-            }
-            return;
+    for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+        ServerWorld pw = p.getServerWorld();
+        if (!isOverworld(pw)) continue;
+
+        Entity moved = move(borya, pw, p.getPos());
+
+        if (moved == null) {
+            continue;
         }
+
+        LOG.info("Borya was alone in the Nether, brought to {}",
+                p.getName().getString());
+        say(moved, p, RECALL, t);
+        return;
+    }
     }
 
     // ---------- Перенос через портал ----------
