@@ -66,16 +66,6 @@ public abstract class TossMixin {
             stack
         );
 
-        ItemStack reward = MineFindsDelivery.takePending(source);
-
-        if (!reward.isEmpty()) {
-            MineFindsDelivery.throwToHand(
-                source,
-                player,
-                reward
-            );
-        }
-
         cir.setReturnValue(thrown);
     }
 }
