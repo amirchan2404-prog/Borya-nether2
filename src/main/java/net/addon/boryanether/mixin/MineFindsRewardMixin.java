@@ -50,7 +50,11 @@ public abstract class MineFindsRewardMixin {
     private void boryaNether$resetReward(
         @Coerce Object borya,
         CallbackInfo ci
-    ) {
+        ) {
+        if (borya instanceof Entity entity) {
+            MineFindsDelivery.clearPending(entity);
+        }
+
         boryaNether$rewarded = false;
     }
 
