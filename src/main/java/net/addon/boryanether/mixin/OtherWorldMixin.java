@@ -20,11 +20,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 )
 public class OtherWorldMixin {
 
-    @Inject(
-        method = "верхний(Lnet/minecraft/class_1937;)Z", 
+        @Inject(
+        method = "/^верхний$/",
         at = @At("HEAD"),
         cancellable = true,
-        require = 0,
+        require = 1,
         remap = false
     )
     private static void boryaNether$allowNether(
@@ -37,11 +37,11 @@ public class OtherWorldMixin {
         }
     }
 
-    @Inject(
-        method = "тыПерешёл(Lnet/donila/friend/entity/BoryaEntity;Lnet/donila/friend/task/ДругойМир$Мир;Lnet/donila/friend/task/ДругойМир$Мир;)V",
+        @Inject(
+        method = "/^тыПерешёл$/",
         at = @At("HEAD"),
         cancellable = true,
-        require = 0,
+        require = 1,
         remap = false
     )
     private void boryaNether$keepWithPlayer(
