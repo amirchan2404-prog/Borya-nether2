@@ -1,3 +1,4 @@
+
 package net.addon.boryanether;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -19,6 +20,8 @@ import java.util.UUID;
 
 public final class MineFindsDelivery {
 
+    private static final int PENDING_TTL = 20 * 60 * 10;
+
     private record Flight(
         RegistryKey<World> world,
         UUID player,
@@ -28,7 +31,8 @@ public final class MineFindsDelivery {
 
     private record Pending(
         RegistryKey<World> world,
-        ItemStack stack
+        ItemStack stack,
+        int age
     ) {}
 
     private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
@@ -50,6 +54,24 @@ public final class MineFindsDelivery {
         );
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            for (Map.Entry<UUID, Flight> entry : FLIGHTS.entrySet()) {
+                ServerWorld world = server.getWorld(
+                    entry.getValue().world()
+                );
+
+                if (world == null) {
+                    continue;
+                }
+
+                Entity entity = world.getEntity(entry.getKey());
+
+                if (entity instanceof ItemEntity item && item.isAlive()) {
+                    item.setNoGravity(false);
+                    item.resetPickupDelay();
+                    item.setVelocity(Vec3d.ZERO);
+                }
+            }
+
             FLIGHTS.clear();
             PENDING.clear();
         });
@@ -64,9 +86,16 @@ public final class MineFindsDelivery {
             borya.getUuid(),
             new Pending(
                 borya.getWorld().getRegistryKey(),
-                stack.copy()
+                stack.copy(),
+                0
             )
         );
+    }
+
+    public static void clearPending(Entity borya) {
+        if (borya != null) {
+            PENDING.remove(borya.getUuid());
+        }
     }
 
     public static ItemStack takePending(Entity borya) {
@@ -77,6 +106,10 @@ public final class MineFindsDelivery {
         }
 
         if (!pending.world().equals(borya.getWorld().getRegistryKey())) {
+            return ItemStack.EMPTY;
+        }
+
+        if (pending.age() >= PENDING_TTL) {
             return ItemStack.EMPTY;
         }
 
@@ -137,6 +170,35 @@ public final class MineFindsDelivery {
 
     private static void tickWorld(ServerWorld world) {
         tickFlights(world);
+        tickPending(world);
+    }
+
+    private static void tickPending(ServerWorld world) {
+        Iterator<Map.Entry<UUID, Pending>> iterator =
+            PENDING.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Pending> entry = iterator.next();
+            Pending pending = entry.getValue();
+
+            if (!pending.world().equals(world.getRegistryKey())) {
+                continue;
+            }
+
+            int age = pending.age() + 1;
+
+            if (age >= PENDING_TTL) {
+                iterator.remove();
+            } else {
+                entry.setValue(
+                    new Pending(
+                        pending.world(),
+                        pending.stack(),
+                        age
+                    )
+                );
+            }
+        }
     }
 
     private static void tickFlights(ServerWorld world) {
