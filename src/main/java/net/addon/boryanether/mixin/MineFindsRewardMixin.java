@@ -18,6 +18,7 @@ import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -29,14 +30,37 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Pseudo
 @Mixin(
-    targets = "net.donila.friend.task.РудуТебе",
+    targets = "net.donila.friend.task.\u0421\u0430\u043c\u0412\u0412\u0430\u0445\u0442\u0443",
     remap = false
 )
 public abstract class MineFindsRewardMixin {
 
+    @Shadow(remap = false)
+    private boolean кончил;
+
+    @Unique
+    private boolean boryaNether$rewarded;
+
     @Inject(
-        method = "кинуть(Lnet/donila/friend/entity/BoryaEntity;)V",
+        method = "begin(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("HEAD"),
+        require = 1,
+        remap = false
+    )
+    private void boryaNether$resetReward(
+        @Coerce Object borya,
+        CallbackInfo ci
+    ) {
+        if (borya instanceof Entity entity) {
+            MineFindsDelivery.clearPending(entity);
+        }
+
+        boryaNether$rewarded = false;
+    }
+
+    @Inject(
+        method = "end(Lnet/donila/friend/entity/BoryaEntity;)V",
+        at = @At("TAIL"),
         require = 1,
         remap = false
     )
@@ -44,17 +68,25 @@ public abstract class MineFindsRewardMixin {
         @Coerce Object borya,
         CallbackInfo ci
     ) {
-        if (!(borya instanceof Entity entity)
-                || !boryaNether$hasFindsSkill()) {
+        if (!кончил || boryaNether$rewarded) {
             return;
         }
+
+        if (!boryaNether$hasFindsSkill()) {
+            return;
+        }
+
+        if (!(borya instanceof Entity entity)) {
+            return;
+        }
+
+        boryaNether$rewarded = true;
 
         ItemStack reward =
             boryaNether$createReward(entity.getWorld());
 
         MineFindsDelivery.queue(entity, reward);
     }
-}
 
     @Unique
     private static boolean boryaNether$hasFindsSkill() {
