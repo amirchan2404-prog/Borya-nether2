@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+import java.lang.reflect.Method;
 import java.util.Comparator;
 
 @Pseudo
@@ -41,7 +42,7 @@ public abstract class MineFindsOreDeliveryMixin {
     ) {
         if (stack.isEmpty()
                 || !(source.getWorld() instanceof ServerWorld world)) {
-            return null;
+            return boryaNether$originalToss(source, stack, target);
         }
 
         ServerPlayerEntity player = world.getPlayers().stream()
@@ -53,7 +54,7 @@ public abstract class MineFindsOreDeliveryMixin {
             .orElse(null);
 
         if (player == null) {
-            return null;
+            return boryaNether$originalToss(source, stack, target);
         }
 
         ItemEntity thrown = MineFindsDelivery.throwToHand(
@@ -74,5 +75,46 @@ public abstract class MineFindsOreDeliveryMixin {
 
         return thrown;
     }
-}
 
+    private static ItemEntity boryaNether$originalToss(
+        LivingEntity source,
+        ItemStack stack,
+        Vec3d target
+    ) {
+        try {
+            Class<?> tossClass = Class.forName(
+                "net.donila.friend.drop.Toss"
+            );
+
+            Method method = tossClass.getMethod(
+                "toss",
+                LivingEntity.class,
+                ItemStack.class,
+                Vec3d.class
+            );
+
+            return (ItemEntity) method.invoke(
+                null,
+                source,
+                stack,
+                target
+            );
+
+        } catch (ReflectiveOperationException | LinkageError exception) {
+            if (stack.isEmpty()
+                    || !(source.getWorld() instanceof ServerWorld world)) {
+                return null;
+            }
+
+            ItemEntity fallback = new ItemEntity(
+                world,
+                target.x,
+                target.y,
+                target.z,
+                stack.copy()
+            );
+
+            return world.spawnEntity(fallback) ? fallback : null;
+        }
+    }
+}
