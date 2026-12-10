@@ -30,7 +30,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Pseudo
 @Mixin(
-    targets = "net.donila.friend.task.\u0421\u0430\u043c\u0412\u0412\u0430\u0445\u0442\u0443",
+    targets = "net.donila.friend.task.\u0420\u0443\u0434\u0443\u0422\u0435\u0431\u0435",
     remap = false
 )
 public abstract class MineFindsRewardMixin {
@@ -42,25 +42,8 @@ public abstract class MineFindsRewardMixin {
     private boolean boryaNether$rewarded;
 
     @Inject(
-        method = "begin(Lnet/donila/friend/entity/BoryaEntity;)V",
+        method = "кинуть(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("HEAD"),
-        require = 1,
-        remap = false
-    )
-    private void boryaNether$resetReward(
-        @Coerce Object borya,
-        CallbackInfo ci
-    ) {
-        if (borya instanceof Entity entity) {
-            MineFindsDelivery.clearPending(entity);
-        }
-
-        boryaNether$rewarded = false;
-    }
-
-    @Inject(
-        method = "end(Lnet/donila/friend/entity/BoryaEntity;)V",
-        at = @At("TAIL"),
         require = 1,
         remap = false
     )
@@ -68,7 +51,7 @@ public abstract class MineFindsRewardMixin {
         @Coerce Object borya,
         CallbackInfo ci
     ) {
-        if (!кончил || boryaNether$rewarded) {
+        if (boryaNether$rewarded || !кончил) {
             return;
         }
 
@@ -102,11 +85,7 @@ public abstract class MineFindsRewardMixin {
             );
 
             return Boolean.TRUE.equals(
-                method.invoke(
-                    null,
-                    "mine",
-                    "\u043d\u0430\u0445\u043e\u0434\u043a\u0438"
-                )
+                method.invoke(null, "mine", "\u043d\u0430\u0445\u043e\u0434\u043a\u0438")
             );
 
         } catch (ReflectiveOperationException | LinkageError ignored) {
@@ -120,10 +99,7 @@ public abstract class MineFindsRewardMixin {
         int roll = random.nextInt(100);
 
         if (roll < 50) {
-            return boryaNether$enchantedBook(
-                world,
-                random.nextInt(8)
-            );
+            return boryaNether$enchantedBook(world, random.nextInt(8));
         }
 
         if (roll < 85) {
