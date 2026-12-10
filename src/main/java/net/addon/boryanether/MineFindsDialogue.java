@@ -141,6 +141,11 @@ public final class MineFindsDialogue {
         BoryaNether.sayMineFinds(borya, player, line);
     }
 
+        public static void forgetPlayer(UUID player) {
+        STREAKS.keySet().removeIf(key -> key.player().equals(player));
+        PHRASE_BAGS.keySet().removeIf(key -> key.player().equals(player));
+    }
+
     public static void clear() {
         STREAKS.clear();
         PHRASE_BAGS.clear();
