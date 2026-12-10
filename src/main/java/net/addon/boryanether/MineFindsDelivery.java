@@ -214,6 +214,5 @@ public final class MineFindsDelivery {
         }
     }
 
-    private static void tickPending(ServerWorld world) {
-        
-
+    private static void tickPending(ServerWorld world)
+}
