@@ -78,7 +78,7 @@ public final class MineFindsDialogue {
         "Вот это серия! {item} попадается мне уже {n}-й раз подряд!"
     };
 
-    private static final Map<UUID, Streak> STREAKS = new HashMap<>();
+        private static final Map<StreakKey, Streak> STREAKS = new HashMap<>();
     private static final Map<BagKey, PhraseBag> PHRASE_BAGS = new HashMap<>();
 
     private MineFindsDialogue() {}
@@ -95,7 +95,12 @@ public final class MineFindsDialogue {
 
         String itemId = Registries.ITEM.getId(stack.getItem()).toString();
 
-        Streak previous = STREAKS.get(borya.getUuid());
+                StreakKey streakKey = new StreakKey(
+            borya.getUuid(),
+            player.getUuid()
+        );
+
+        Streak previous = STREAKS.get(streakKey);
 
         int count = previous != null
                 && previous.itemId().equals(itemId)
@@ -103,7 +108,7 @@ public final class MineFindsDialogue {
             : 1;
 
         STREAKS.put(
-            borya.getUuid(),
+            streakKey,
             new Streak(itemId, count)
         );
 
@@ -113,6 +118,7 @@ public final class MineFindsDialogue {
 
         BagKey key = new BagKey(
             borya.getUuid(),
+            player.getUuid(),
             itemId,
             repeat
         );
