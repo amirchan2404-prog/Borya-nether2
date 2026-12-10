@@ -2,7 +2,6 @@
 package net.addon.boryanether.mixin;
 
 import net.addon.boryanether.MineFindsDelivery;
-import net.addon.boryanether.MineFindsDialogue;
 
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
@@ -58,33 +57,11 @@ public abstract class MineFindsOreDeliveryMixin {
             return boryaNether$originalToss(source, stack, target);
         }
 
-                ItemStack reward = MineFindsDelivery.takePending(source);
-
-        ItemStack announced = reward.isEmpty()
-            ? stack
-            : reward;
-
-        MineFindsDialogue.announce(
-            source,
-            player,
-            announced
-        );
-
-        ItemEntity thrown = MineFindsDelivery.throwToHand(
+                        return MineFindsDelivery.throwToHand(
             source,
             player,
             stack
         );
-
-        if (!reward.isEmpty()) {
-            MineFindsDelivery.throwToHand(
-                source,
-                player,
-                reward
-            );
-        }
-
-        return thrown;
     }
 
     private static ItemEntity boryaNether$originalToss(
