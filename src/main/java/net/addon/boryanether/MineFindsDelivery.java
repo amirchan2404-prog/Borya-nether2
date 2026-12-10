@@ -134,8 +134,7 @@ public final class MineFindsDelivery {
     }
 
     private static void tickWorld(ServerWorld world) {
-        tickFlights(world);
-        tickPending(world);
+    tickFlights(world);
     }
 
     private static void tickFlights(ServerWorld world) {
@@ -216,51 +215,5 @@ public final class MineFindsDelivery {
     }
 
     private static void tickPending(ServerWorld world) {
-        Iterator<Map.Entry<UUID, Pending>> iterator =
-            PENDING.entrySet().iterator();
-
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, Pending> entry = iterator.next();
-            Pending pending = entry.getValue();
-
-            if (!pending.world().equals(world.getRegistryKey())) {
-                continue;
-            }
-
-            int age = pending.age() + 1;
-            Entity entity = world.getEntity(entry.getKey());
-
-            if (age >= 1800 && entity instanceof LivingEntity borya
-                    && borya.isAlive()) {
-
-                ServerPlayerEntity player = world.getPlayers().stream()
-                    .filter(p -> p.isAlive()
-                        && p.squaredDistanceTo(borya) <= 1024.0)
-                    .min(Comparator.comparingDouble(
-                        p -> p.squaredDistanceTo(borya)
-                    ))
-                    .orElse(null);
-
-                if (player != null) {
-                    throwToHand(borya, player, pending.stack());
-                    iterator.remove();
-                    continue;
-                }
-            }
-
-            if (age > 72000 && entity == null) {
-                iterator.remove();
-                continue;
-            }
-
-            entry.setValue(
-                new Pending(
-                    pending.world(),
-                    pending.stack(),
-                    age
-                )
-            );
-        }
-    }
-}
+        
 
