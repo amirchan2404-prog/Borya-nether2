@@ -40,10 +40,10 @@ public abstract class MineFindsRewardMixin {
     @Unique
     private boolean boryaNether$rewarded;
 
-    @Inject(
+        @Inject(
         method = "begin(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("HEAD"),
-        require = 0,
+        require = 1,
         remap = false
     )
     private void boryaNether$resetReward(
@@ -53,10 +53,10 @@ public abstract class MineFindsRewardMixin {
         boryaNether$rewarded = false;
     }
 
-    @Inject(
+        @Inject(
         method = "end(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("TAIL"),
-        require = 0,
+        require = 1,
         remap = false
     )
     private void boryaNether$giveFind(
