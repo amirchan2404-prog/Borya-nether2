@@ -18,7 +18,6 @@ import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -35,11 +34,21 @@ import java.util.concurrent.ThreadLocalRandom;
 )
 public abstract class MineFindsRewardMixin {
 
-    @Shadow(remap = false)
-    private boolean кончил;
-
     @Unique
     private boolean boryaNether$rewarded;
+
+    @Inject(
+        method = "begin(Lnet/donila/friend/entity/BoryaEntity;)V",
+        at = @At("HEAD"),
+        require = 1,
+        remap = false
+    )
+    private void boryaNether$resetReward(
+        @Coerce Object borya,
+        CallbackInfo ci
+    ) {
+        boryaNether$rewarded = false;
+    }
 
     @Inject(
         method = "кинуть(Lnet/donila/friend/entity/BoryaEntity;)V",
@@ -51,7 +60,7 @@ public abstract class MineFindsRewardMixin {
         @Coerce Object borya,
         CallbackInfo ci
     ) {
-        if (boryaNether$rewarded || !кончил) {
+        if (boryaNether$rewarded) {
             return;
         }
 
@@ -63,10 +72,14 @@ public abstract class MineFindsRewardMixin {
             return;
         }
 
-        boryaNether$rewarded = true;
-
         ItemStack reward =
             boryaNether$createReward(entity.getWorld());
+
+        if (reward.isEmpty()) {
+            return;
+        }
+
+        boryaNether$rewarded = true;
 
         MineFindsDelivery.queue(entity, reward);
     }
@@ -99,7 +112,10 @@ public abstract class MineFindsRewardMixin {
         int roll = random.nextInt(100);
 
         if (roll < 50) {
-            return boryaNether$enchantedBook(world, random.nextInt(8));
+            return boryaNether$enchantedBook(
+                world,
+                random.nextInt(8)
+            );
         }
 
         if (roll < 85) {
