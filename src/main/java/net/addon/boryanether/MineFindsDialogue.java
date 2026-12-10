@@ -15,9 +15,16 @@ import java.util.UUID;
 
 public final class MineFindsDialogue {
 
+        private record StreakKey(UUID borya, UUID player) {}
+
     private record Streak(String itemId, int count) {}
 
-    private record BagKey(UUID borya, String itemId, boolean repeat) {}
+    private record BagKey(
+        UUID borya,
+        UUID player,
+        String itemId,
+        boolean repeat
+    ) {}
 
     private static final class PhraseBag {
         private List<Integer> order = List.of();
