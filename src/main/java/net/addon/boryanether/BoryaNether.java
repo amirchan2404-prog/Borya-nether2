@@ -281,6 +281,8 @@ public class BoryaNether implements ModInitializer {
 
     @Override
     public void onInitialize() {
+            MineFindsDelivery.initialize();
+        
         ServerLifecycleEvents.SERVER_STARTED.register(BoryaNether::load);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             save();
