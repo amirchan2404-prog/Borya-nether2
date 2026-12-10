@@ -14,10 +14,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 )
 public abstract class MineFindsUnlockMixin {
 
-    @Inject(
-        method = "скоро(Ljava/lang/String;)Z",
+        @Inject(
+        method = "/^скоро$/",
         at = @At("HEAD"),
         cancellable = true,
+        require = 1,
         remap = false
     )
     private static void boryaNether$unlockFinds(
