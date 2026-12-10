@@ -377,6 +377,7 @@ public class BoryaNether implements ModInitializer {
         NAV_UNTIL.clear();
         GREED.clear();
         DELAYED.clear();
+        MineFindsDialogue.clear();
     }
 
     private static void forgetPlayer(UUID pid) {
@@ -724,6 +725,18 @@ public class BoryaNether implements ModInitializer {
         if (!bubble(borya, line)) {
             p.sendMessage(Text.literal("<Боря> " + line), false);
         }
+    }
+    public static void sayMineFinds(
+    Entity borya,
+    ServerPlayerEntity player,
+    String line
+) {
+    if (borya == null || player == null || line == null || line.isBlank()) {
+        return;
+    }
+
+    int ticks = player.getServerWorld().getServer().getTicks();
+    sayText(borya, player, line, ticks);
     }
 
     private static boolean bubble(Entity borya, String line) {
