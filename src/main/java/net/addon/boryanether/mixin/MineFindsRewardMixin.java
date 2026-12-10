@@ -1,11 +1,12 @@
+
 package net.addon.boryanether.mixin;
 
+import net.addon.boryanether.MineFindsDelivery;
+
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentLevelEntry;
 import net.minecraft.enchantment.Enchantments;
-import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.EnchantedBookItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -40,7 +41,7 @@ public abstract class MineFindsRewardMixin {
     @Unique
     private boolean boryaNether$rewarded;
 
-        @Inject(
+    @Inject(
         method = "begin(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("HEAD"),
         require = 1,
@@ -53,7 +54,7 @@ public abstract class MineFindsRewardMixin {
         boryaNether$rewarded = false;
     }
 
-        @Inject(
+    @Inject(
         method = "end(Lnet/donila/friend/entity/BoryaEntity;)V",
         at = @At("TAIL"),
         require = 1,
@@ -77,61 +78,36 @@ public abstract class MineFindsRewardMixin {
 
         boryaNether$rewarded = true;
 
-        ItemStack reward = boryaNether$createReward(entity.getWorld());
+        ItemStack reward =
+            boryaNether$createReward(entity.getWorld());
 
+        MineFindsDelivery.queue(entity, reward);
+    }
+
+    @Unique
+    private static boolean boryaNether$hasFindsSkill() {
         try {
-            Method bagMethod = borya.getClass().getMethod("bag");
-            Object inventory = bagMethod.invoke(borya);
+            Class<?> openSkills = Class.forName(
+                "net.donila.friend.skills.OpenSkills"
+            );
 
-            if (inventory instanceof SimpleInventory bag) {
-                ItemStack remainder = bag.addStack(reward);
+            Method method = openSkills.getMethod(
+                "\u043e\u0442\u043a\u0440\u044b\u0442",
+                String.class,
+                String.class
+            );
 
-                if (!remainder.isEmpty()) {
-                    boryaNether$drop(entity, remainder);
-                }
+            return Boolean.TRUE.equals(
+                method.invoke(
+                    null,
+                    "mine",
+                    "\u043d\u0430\u0445\u043e\u0434\u043a\u0438"
+                )
+            );
 
-                return;
-            }
-        } catch (Exception ignored) {
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
         }
-
-        boryaNether$drop(entity, reward);
-    }
-
-    @Unique
-private static boolean boryaNether$hasFindsSkill() {
-    try {
-        Class<?> openSkills = Class.forName(
-            "net.donila.friend.skills.OpenSkills"
-        );
-
-        Method method = openSkills.getMethod(
-            "\u043e\u0442\u043a\u0440\u044b\u0442",
-            String.class,
-            String.class
-        );
-
-        return Boolean.TRUE.equals(
-            method.invoke(null, "mine", "\u043d\u0430\u0445\u043e\u0434\u043a\u0438")
-        );
-
-    } catch (ReflectiveOperationException | LinkageError ignored) {
-        return false;
-    }
-}
-    @Unique
-    private static void boryaNether$drop(Entity entity, ItemStack stack) {
-        World world = entity.getWorld();
-
-        world.spawnEntity(
-            new ItemEntity(
-                world,
-                entity.getX(),
-                entity.getY(),
-                entity.getZ(),
-                stack
-            )
-        );
     }
 
     @Unique
@@ -140,7 +116,10 @@ private static boolean boryaNether$hasFindsSkill() {
         int roll = random.nextInt(100);
 
         if (roll < 50) {
-            return boryaNether$enchantedBook(world, random.nextInt(8));
+            return boryaNether$enchantedBook(
+                world,
+                random.nextInt(8)
+            );
         }
 
         if (roll < 85) {
@@ -219,7 +198,7 @@ private static boolean boryaNether$hasFindsSkill() {
             registry.getEntry(key).orElse(null);
 
         if (enchantment == null) {
-    return ItemStack.EMPTY;
+            return ItemStack.EMPTY;
         }
 
         return EnchantedBookItem.forEnchantment(
