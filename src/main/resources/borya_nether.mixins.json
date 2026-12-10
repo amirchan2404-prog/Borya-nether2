@@ -1,14 +1,14 @@
 {
   "required": false,
-  "minVersion": "0.8",
+  "minVersion": "0.8.3",
   "package": "net.addon.boryanether.mixin",
   "compatibilityLevel": "JAVA_21",
   "injectors": {
-    "defaultRequire": 0
+    "defaultRequire": 1
   },
   "mixins": [
-  "OtherWorldMixin", 
-  "MineFindsRewardMixin", 
-  "MineFindsUnlockMixin"
+    "OtherWorldMixin",
+    "MineFindsRewardMixin",
+    "MineFindsUnlockMixin"
   ]
 }
