@@ -1,4 +1,3 @@
-
 package net.addon.boryanether;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -13,7 +12,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -30,8 +28,7 @@ public final class MineFindsDelivery {
 
     private record Pending(
         RegistryKey<World> world,
-        ItemStack stack,
-        int age
+        ItemStack stack
     ) {}
 
     private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
@@ -67,8 +64,7 @@ public final class MineFindsDelivery {
             borya.getUuid(),
             new Pending(
                 borya.getWorld().getRegistryKey(),
-                stack.copy(),
-                0
+                stack.copy()
             )
         );
     }
@@ -76,9 +72,15 @@ public final class MineFindsDelivery {
     public static ItemStack takePending(Entity borya) {
         Pending pending = PENDING.remove(borya.getUuid());
 
-        return pending == null
-            ? ItemStack.EMPTY
-            : pending.stack().copy();
+        if (pending == null) {
+            return ItemStack.EMPTY;
+        }
+
+        if (!pending.world().equals(borya.getWorld().getRegistryKey())) {
+            return ItemStack.EMPTY;
+        }
+
+        return pending.stack().copy();
     }
 
     public static ItemEntity throwToHand(
@@ -134,7 +136,7 @@ public final class MineFindsDelivery {
     }
 
     private static void tickWorld(ServerWorld world) {
-    tickFlights(world);
+        tickFlights(world);
     }
 
     private static void tickFlights(ServerWorld world) {
@@ -213,6 +215,4 @@ public final class MineFindsDelivery {
             }
         }
     }
-
-    private static void tickPending(ServerWorld world)
 }
