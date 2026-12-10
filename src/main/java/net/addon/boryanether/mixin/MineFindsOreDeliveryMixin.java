@@ -2,6 +2,7 @@
 package net.addon.boryanether.mixin;
 
 import net.addon.boryanether.MineFindsDelivery;
+import net.addon.boryanether.MineFindsDialogue;
 
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
