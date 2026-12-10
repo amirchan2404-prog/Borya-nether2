@@ -2,6 +2,7 @@
 package net.addon.boryanether.mixin;
 
 import net.addon.boryanether.MineFindsDelivery;
+import net.addon.boryanether.MineFindsDialogue;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
@@ -59,12 +60,27 @@ public abstract class TossMixin {
         if (player == null) {
             return;
         }
+        MineFindsDialogue.announce(
+            source,
+            player,
+            stack
+        );
 
         ItemEntity thrown = MineFindsDelivery.throwToHand(
             source,
             player,
             stack
         );
+
+        ItemStack bonus = MineFindsDelivery.takePending(source);
+
+        if (!bonus.isEmpty()) {
+            MineFindsDelivery.throwToHand(
+                source,
+                player,
+                bonus
+            );
+        }
 
         cir.setReturnValue(thrown);
     }
