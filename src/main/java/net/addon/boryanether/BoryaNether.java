@@ -390,7 +390,8 @@ public class BoryaNether implements ModInitializer {
         LAVA.remove(pid);
         String prefix = pid + ":";
         NEXT.keySet().removeIf(k -> k.startsWith(prefix));
-        DELAYED.removeIf(d -> d.player().equals(pid));
+        DELAYED.removeIf(d -> d.player().equals(pid))                   
+        MineFindsDialogue.forgetPlayer(pid);
     }
 
     private static void save() {
