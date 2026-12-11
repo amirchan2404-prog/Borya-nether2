@@ -45,9 +45,7 @@ public abstract class TossMixin {
             return;
         }
 
-        if (!(source.getWorld() instanceof ServerWorld world)) {
-            return;
-        }
+        if (!(source.getWorld() instanceof ServerWorld world)) return;
 
         ServerPlayerEntity player = world.getPlayers().stream()
             .filter(p -> p.isAlive()
@@ -57,32 +55,16 @@ public abstract class TossMixin {
             ))
             .orElse(null);
 
-        if (player == null) {
-            return;
-        }
-        MineFindsDialogue.announce(
-            source,
-            player,
-            stack
-        );
+        if (player == null) return;
 
-        ItemEntity thrown = MineFindsDelivery.throwToHand(
-            source,
-            player,
-            stack
-        );
-
+        ItemEntity thrown = MineFindsDelivery.throwToHand(source, player, stack);
         ItemStack bonus = MineFindsDelivery.takePending(source);
 
         if (!bonus.isEmpty()) {
-            MineFindsDelivery.throwToHand(
-                source,
-                player,
-                bonus
-            );
+            MineFindsDialogue.announce(source, player, bonus);
+            MineFindsDelivery.throwToHand(source, player, bonus);
         }
 
         cir.setReturnValue(thrown);
     }
 }
-
