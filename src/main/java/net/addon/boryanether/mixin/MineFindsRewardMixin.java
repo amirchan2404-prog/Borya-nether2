@@ -6,12 +6,10 @@ import net.addon.boryanether.MineFindsDelivery;
 import net.minecraft.entity.Entity;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentLevelEntry;
-import net.minecraft.enchantment.Enchantments;
 import net.minecraft.item.EnchantedBookItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.world.World;
@@ -43,44 +41,24 @@ public abstract class MineFindsRewardMixin {
         require = 1,
         remap = false
     )
-    private void boryaNether$resetReward(
-        @Coerce Object borya,
-        CallbackInfo ci
-    ) {
+    private void boryaNether$resetReward(@Coerce Object borya, CallbackInfo ci) {
         boryaNether$rewarded = false;
     }
 
     @Inject(
-        method = "кинуть(Lnet/donila/friend/entity/BoryaEntity;)V",
+        method = "/^\u043a\u0438\u043d\u0443\u0442$/",
         at = @At("HEAD"),
         require = 1,
         remap = false
     )
-    private void boryaNether$giveFind(
-        @Coerce Object borya,
-        CallbackInfo ci
-    ) {
-        if (boryaNether$rewarded) {
-            return;
-        }
+    private void boryaNether$giveFind(@Coerce Object borya, CallbackInfo ci) {
+        if (boryaNether$rewarded || !boryaNether$hasFindsSkill()) return;
+        if (!(borya instanceof Entity entity)) return;
 
-        if (!boryaNether$hasFindsSkill()) {
-            return;
-        }
-
-        if (!(borya instanceof Entity entity)) {
-            return;
-        }
-
-        ItemStack reward =
-            boryaNether$createReward(entity.getWorld());
-
-        if (reward.isEmpty()) {
-            return;
-        }
+        ItemStack reward = boryaNether$createReward(entity.getWorld());
+        if (reward.isEmpty()) return;
 
         boryaNether$rewarded = true;
-
         MineFindsDelivery.queue(entity, reward);
     }
 
@@ -90,17 +68,14 @@ public abstract class MineFindsRewardMixin {
             Class<?> openSkills = Class.forName(
                 "net.donila.friend.skills.OpenSkills"
             );
-
             Method method = openSkills.getMethod(
                 "\u043e\u0442\u043a\u0440\u044b\u0442",
                 String.class,
                 String.class
             );
-
             return Boolean.TRUE.equals(
                 method.invoke(null, "mine", "\u043d\u0430\u0445\u043e\u0434\u043a\u0438")
             );
-
         } catch (ReflectiveOperationException | LinkageError ignored) {
             return false;
         }
@@ -108,19 +83,10 @@ public abstract class MineFindsRewardMixin {
 
     @Unique
     private static ItemStack boryaNether$createReward(World world) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        int roll = random.nextInt(100);
+        int roll = ThreadLocalRandom.current().nextInt(100);
 
-        if (roll < 50) {
-            return boryaNether$enchantedBook(
-                world,
-                random.nextInt(8)
-            );
-        }
-
-        if (roll < 85) {
-            return new ItemStack(Items.GOLDEN_APPLE);
-        }
+        if (roll < 50) return boryaNether$enchantedBook(world);
+        if (roll < 85) return new ItemStack(Items.GOLDEN_APPLE);
 
         ItemStack[] discs = {
             new ItemStack(Items.MUSIC_DISC_13),
@@ -140,65 +106,20 @@ public abstract class MineFindsRewardMixin {
             new ItemStack(Items.MUSIC_DISC_PIGSTEP),
             new ItemStack(Items.MUSIC_DISC_RELIC)
         };
-
-        return discs[random.nextInt(discs.length)];
+        return discs[ThreadLocalRandom.current().nextInt(discs.length)];
     }
 
     @Unique
-    private static ItemStack boryaNether$enchantedBook(
-        World world,
-        int choice
-    ) {
-        RegistryKey<Enchantment> key;
-        int level;
-
-        switch (choice) {
-            case 0 -> {
-                key = Enchantments.UNBREAKING;
-                level = 2;
-            }
-            case 1 -> {
-                key = Enchantments.EFFICIENCY;
-                level = 2;
-            }
-            case 2 -> {
-                key = Enchantments.FORTUNE;
-                level = 1;
-            }
-            case 3 -> {
-                key = Enchantments.MENDING;
-                level = 1;
-            }
-            case 4 -> {
-                key = Enchantments.PROTECTION;
-                level = 2;
-            }
-            case 5 -> {
-                key = Enchantments.SHARPNESS;
-                level = 2;
-            }
-            case 6 -> {
-                key = Enchantments.POWER;
-                level = 2;
-            }
-            default -> {
-                key = Enchantments.SILK_TOUCH;
-                level = 1;
-            }
-        }
-
+    private static ItemStack boryaNether$enchantedBook(World world) {
         Registry<Enchantment> registry =
             world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-
         RegistryEntry<Enchantment> enchantment =
-            registry.getEntry(key).orElse(null);
+            registry.getRandom(world.getRandom()).orElse(null);
 
-        if (enchantment == null) {
-            return ItemStack.EMPTY;
-        }
+        if (enchantment == null) return ItemStack.EMPTY;
 
         return EnchantedBookItem.forEnchantment(
-            new EnchantmentLevelEntry(enchantment, level)
+            new EnchantmentLevelEntry(enchantment, 1)
         );
     }
 }
