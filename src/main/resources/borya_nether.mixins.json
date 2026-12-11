@@ -11,6 +11,7 @@
     "OtherWorldMixin",
     "MineFindsRewardMixin",
     "MineFindsUnlockMixin",
+    "MinePointsRestoreMixin",
     "TossMixin",
     "MineFindsOreDeliveryMixin"
   ],
